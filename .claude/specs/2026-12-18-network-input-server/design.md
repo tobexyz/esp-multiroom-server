@@ -13,11 +13,14 @@ Normative source of the protocol: `github.com/Sendspin/spec` (the revision pinne
 
 - **InputTask** (one task): an HTTP/1.1 client on a plain socket (`Icy-MetaData: 1`, redirects, chunked or not), reads the body, strips the ICY metadata blocks (`icy-metaint`) and hands the audio to the decoder and the
   title to the metadata path. Errors give the state `error` and a reconnect with back-off (1 s, 2 s ... 30 s).
-- **Demux / decode**: WAV (a header, then PCM) and raw PCM with the format set in the UI; FLAC through the decoder of the core (`flac.h`). The result is PCM 16 bit stereo at the stream's rate (44.1 or 48 kHz). MP3 follows (D2).
+- **Demux / decode**: WAV (a header, then PCM) and raw PCM with the format set in the UI; FLAC through the decoder of the core (`flac.h`); MP3 through minimp3 (vendored in `lib/`, public domain / CC0, notice in `THIRD_PARTY_NOTICES.md`; D2). The result is PCM 16 bit stereo at the stream's rate (44.1 or 48 kHz).
 - **PCM ring** in PSRAM (4 MB, about 23 s of 44.1 kHz stereo 16 bit). It decouples the network from the pacing and gives the "buffering" state.
 - **Timeline / pacer**: the server's clock is `esp_timer_get_time()` (µs, monotonic). When a stream starts, `t0 = now + lead`; chunk *n* of 20 ms gets the timestamp `t0 + n*20 ms` (counted in frames, not in time of arrival, so
   there is no drift). The pacer sends chunks no earlier than `timestamp - send_ahead`, where `send_ahead` is limited by the smallest `buffer_capacity` of the group (a player says it in `client/hello`) and by `lead`.
   This also keeps a file from a plain HTTP server (which arrives faster than real time) from filling the players. A radio stream is real-time anyway.
+- **Local member** (G8): a `LocalSink` in the group, fed from the same timeline without a WebSocket: it uses the output of `esp-speaker` (`audio_out`, the board interface, the output delay and the DMA timing of the I2S callback)
+  and plays chunk *n* at `t0 + n*20 ms + output delay`. The server clock is the local clock, so the offset filter of the speaker is not needed (identity mapping); what stays is the sink with its buffer and the rate switch (44.1 / 48 kHz).
+  The code is shared with `esp-speaker` (open point 5, decision D11).
 - **Group**: one group, one timeline, the members are the connected players that the owner ticked. A new member joins at the running timeline (it gets `stream/start` with the format, then the chunks from the current
   position); a leaving member is dropped without a pause for the others.
 - **PlayerLink** (one per player): a WebSocket + the server session (below), a bounded queue of chunks. A player that can not keep up (the queue is full for more than a set time) loses its **oldest** chunks and is flagged
@@ -54,7 +57,7 @@ tasks and the queues that can live in PSRAM do.
 - **Controller role**: a client that dials the server's endpoint (`/sendspin`, port 8928 like the players) with the role `controller@v1` gets `supported_commands` and the state of the group. YAACC already does exactly this
   with a "Sendspin server" card, so **no YAACC change is needed for play/pause/volume**.
 - **Web UI and JSON API** (own, documented in the README): `GET /api/status` (input state, title, rate, buffer fill, players with state, volume, late counter), `POST /api/input` (`{url, format}`), `POST /api/play`,
-  `POST /api/stop`, `POST /api/volume`, `GET /api/players` (found players), `POST /api/players/{id}` (join, leave, volume, mute, delay, pair), `GET /api/log`. The pages, Wi-Fi manager (best-AP selection and roaming),
+  `POST /api/stop`, `POST /api/volume`, `GET /api/players` (found players), `POST /api/players/{id}` (join, leave, volume, mute, delay, pair), `POST /api/local` (the local output on/off, volume), `GET /api/log`. With a web password set (D12) every `/api` call and the pages need it (HTTP Basic, user `admin`). The pages, Wi-Fi manager (best-AP selection and roaming),
   settings store, event log and password are those of `esp-speaker`: copied for the first version (both repos are GPL-3.0); a shared library is a later cleanup (open point 5).
 - **Why not YXC**: see `decisions.md` D3.
 

@@ -16,6 +16,10 @@ Rules: tests first; the pure parts are tested on the computer; the firmware buil
 - [ ] C4. Pairing records on the server side (unpaired first).
 - [ ] C5. README of the core ("the client side and the server side"), tag `v1.1.0` (the owner tags).
 
+## Group 1b: the shared library (decision D11, open point 5; blocked until the owner names the repo)
+
+- [ ] L1. Move the board interface, the audio output, the sink, the Wi-Fi manager, the web helpers, the store and the event log of `esp-speaker` into the shared repo, tests first, tag; `esp-speaker` takes it by tag and its tests stay green.
+
 ## Group 2: this repo
 
 - [ ] F1. Skeleton: `platformio.ini`, `CMakeLists.txt`, CI, `lib/server_core`.
@@ -25,6 +29,7 @@ Rules: tests first; the pure parts are tested on the computer; the firmware buil
 - [ ] F5. The controller role and the announcement `_sendspin-server._tcp`.
 - [ ] F6. Wi-Fi manager, captive portal, web UI and JSON API, store, event log, update (from `esp-speaker`).
 - [ ] F7. Metadata (ICY title to the players), reconnect rules, per-player volume and delay.
+- [ ] F7b. MP3 (minimp3 vendored, notice, a host test with a short stream) and the `LocalSink` (the output of the speaker as a member of the group, in/out in the UI).
 - [ ] F8. Docs: README, API description, the capacity measured in S1, trademark notice, `THIRD_PARTY_NOTICES.md` if a decoder is vendored.
 - [ ] F9. (owner, device) Listening test with two speakers; the sync offset; YAACC controller card.
 
