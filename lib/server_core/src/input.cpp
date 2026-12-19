@@ -2,6 +2,7 @@
 
 #include <cctype>
 #include <cstdlib>
+#include <cstring>
 
 namespace mr {
 
@@ -54,7 +55,10 @@ void InputPipeline::onHead() {
     } else if (wanted == "pcm" || type.find("audio/l16") != std::string::npos) {
         int rate = parameter(type, "rate");
         int channels = parameter(type, "channels");
-        if (!accept(rate > 0 ? rate : cfg_.rate, channels > 0 ? channels : 2, 16)) return;
+        // audio/L16 and audio/L24 are in network byte order (RFC 3551, RFC 3190); the "pcm" of the settings is little endian like a WAV
+        bool network = type.find("audio/l16") != std::string::npos || type.find("audio/l24") != std::string::npos;
+        int bits = type.find("audio/l24") != std::string::npos ? 24 : 16;
+        if (!accept(rate > 0 ? rate : cfg_.rate, channels > 0 ? channels : 2, bits, network)) return;
         kind_ = Raw;
     } else if (wanted == "mp3" || type.find("mpeg") != std::string::npos || type.find("mp3") != std::string::npos) {
         kind_ = Mp3;
@@ -68,15 +72,31 @@ void InputPipeline::onHead() {
     // otherwise decided by the first bytes
 }
 
-bool InputPipeline::accept(int rate, int channels, int bits) {
-    if (bits != 16 || channels != 2 || (rate != 44100 && rate != 48000)) {
-        fail("only 16 bit stereo at 44100 or 48000 Hz can be played, not " + std::to_string(rate) + " Hz, " + std::to_string(channels) + " channels, " +
-             std::to_string(bits) + " bit");
+bool InputPipeline::accept(int rate, int channels, int bits, bool bigEndian) {
+    if (channels < 1 || channels > 2) {
+        fail(std::to_string(channels) + " channels cannot be played (mono and stereo can)");
         return false;
     }
-    format_.sampleRate = rate;
-    format_.channels = channels;
-    format_.bitDepth = bits;
+    if (bits != 8 && bits != 16 && bits != 24 && bits != 32) {
+        fail(std::to_string(bits) + " bit samples cannot be played (8, 16, 24 and 32 bit can)");
+        return false;
+    }
+    int target = Resampler::targetRate(rate);
+    if (rate != target) {
+        resampler_.reset(new Resampler());
+        std::string why;
+        if (!resampler_->init(rate, target, why)) {
+            resampler_.reset();
+            fail(why);
+            return false;
+        }
+    }
+    srcChannels_ = channels;
+    srcBits_ = bits;
+    srcBigEndian_ = bigEndian;
+    format_.sampleRate = target;  // what the players get: 16 bit stereo at 44.1 or 48 kHz
+    format_.channels = 2;
+    format_.bitDepth = 16;
     formatKnown_ = true;
     return true;
 }
@@ -138,21 +158,21 @@ void InputPipeline::toPcm(const uint8_t* data, size_t len) {
         len -= used;
         if (len == 0) return;
     }
-    if (sink_) sink_(data, len);
+    emitPcm(data, len);
 }
 
 void InputPipeline::decodeMp3(const uint8_t* data, size_t len) {
     mp3_->feed(data, len, [this](const uint8_t* pcm, size_t n) {
         if (!ok()) return;
         if (!formatKnown_ && !accept(mp3_->sampleRate(), 2, 16)) return;  // the decoder gives stereo
-        if (sink_) sink_(pcm, n);
+        emitDecoded(pcm, n);
     });
 }
 
 void InputPipeline::flacOut(const uint8_t* pcm, size_t n) {
     if (!ok()) return;
-    if (!formatKnown_ && !accept(flac_->sampleRate(), 2, 16)) return;  // the decoder side gives stereo
-    if (sink_) sink_(pcm, n);
+    if (!formatKnown_ && !accept(flac_->sampleRate(), 2, 16)) return;  // the decoder side gives stereo and 16 bit
+    emitDecoded(pcm, n);
 }
 
 void InputPipeline::decodeFlac(const uint8_t* data, size_t len) {
@@ -161,9 +181,79 @@ void InputPipeline::decodeFlac(const uint8_t* data, size_t len) {
 }
 
 void InputPipeline::finish() {
-    if (!ok() || kind_ != Flac || !flac_) return;
-    flac_->finish([this](const uint8_t* pcm, size_t n) { flacOut(pcm, n); });
-    if (flac_->failed()) fail(flac_->error());
+    if (!ok() || finished_) return;
+    finished_ = true;
+    if (kind_ == Flac && flac_) {
+        flac_->finish([this](const uint8_t* pcm, size_t n) { flacOut(pcm, n); });
+        if (flac_->failed()) return fail(flac_->error());
+    }
+    if (resampler_ && ok()) {
+        std::vector<int16_t> tail;
+        resampler_->finish(tail);
+        if (!tail.empty() && sink_) sink_((const uint8_t*)tail.data(), tail.size() * 2);
+    }
+}
+
+/// The output of a decoder (stereo, 16 bit, little endian in memory): converted to the rate of the group if it has to be.
+void InputPipeline::emitDecoded(const uint8_t* pcm, size_t n) {
+    if (!resampler_) {
+        if (sink_) sink_(pcm, n);
+        return;
+    }
+    std::vector<int16_t> in(n / 2);
+    memcpy(in.data(), pcm, in.size() * 2);
+    emitStereo16(in.data(), in.size() / 2);
+}
+
+void InputPipeline::emitStereo16(const int16_t* samples, size_t frames) {
+    if (frames == 0) return;
+    if (!resampler_) {
+        if (sink_) sink_((const uint8_t*)samples, frames * 4);
+        return;
+    }
+    std::vector<int16_t> out;
+    resampler_->process(samples, frames, out);
+    if (!out.empty() && sink_) sink_((const uint8_t*)out.data(), out.size() * 2);
+}
+
+/// PCM of a WAV or of the network: any depth of 8 to 32 bit, mono or stereo, made 16 bit stereo (and converted to the rate of the group).
+void InputPipeline::emitPcm(const uint8_t* data, size_t len) {
+    if (len == 0) return;
+    if (srcBits_ == 16 && srcChannels_ == 2 && !srcBigEndian_ && !resampler_) {
+        if (sink_) sink_(data, len);
+        return;
+    }
+    const size_t bytes = (size_t)(srcBits_ / 8);
+    const size_t frameBytes = bytes * (size_t)srcChannels_;
+    carry_.append((const char*)data, len);
+    size_t frames = carry_.size() / frameBytes;
+    std::vector<int16_t> stereo(frames * 2);
+    const uint8_t* p = (const uint8_t*)carry_.data();
+    for (size_t f = 0; f < frames; f++) {
+        int16_t v[2] = {0, 0};
+        for (int c = 0; c < srcChannels_; c++) {
+            const uint8_t* q = p + f * frameBytes + (size_t)c * bytes;
+            int32_t s;
+            if (srcBits_ == 8) {
+                s = ((int)q[0] - 128) * 256;
+            } else if (srcBits_ == 16) {
+                s = srcBigEndian_ ? (int16_t)((q[0] << 8) | q[1]) : (int16_t)(q[0] | (q[1] << 8));
+            } else if (srcBits_ == 24) {
+                int32_t w = srcBigEndian_ ? ((int32_t)q[0] << 16) | (q[1] << 8) | q[2] : ((int32_t)q[2] << 16) | (q[1] << 8) | q[0];
+                if (w & 0x800000) w -= 0x1000000;
+                s = (w + 128) >> 8;
+            } else {
+                uint32_t u = srcBigEndian_ ? ((uint32_t)q[0] << 24) | ((uint32_t)q[1] << 16) | ((uint32_t)q[2] << 8) | q[3]
+                                           : ((uint32_t)q[3] << 24) | ((uint32_t)q[2] << 16) | ((uint32_t)q[1] << 8) | q[0];
+                s = (int32_t)(((int64_t)(int32_t)u + 0x8000) >> 16);
+            }
+            v[c] = (int16_t)(s > 32767 ? 32767 : s < -32768 ? -32768 : s);
+        }
+        stereo[f * 2] = v[0];
+        stereo[f * 2 + 1] = srcChannels_ == 2 ? v[1] : v[0];
+    }
+    carry_.erase(0, frames * frameBytes);
+    emitStereo16(stereo.data(), frames);
 }
 
 }  // namespace mr

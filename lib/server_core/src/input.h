@@ -11,6 +11,7 @@
 #include "icy.h"
 #include "mp3_decoder.h"
 #include "playlist.h"
+#include "resampler.h"
 #include "role_player.h"
 #include "wav.h"
 
@@ -30,7 +31,7 @@ public:
 
     void setSink(const Sink& sink) { sink_ = sink; }
     void feed(const uint8_t* data, size_t len);
-    /// The stream ended: what a decoder still holds (the last FLAC frame) comes out.
+    /// The stream ended: what a decoder or the resampler still holds (the last FLAC frame, the tail of the filter) comes out.
     void finish();
 
     bool ok() const { return error_.empty(); }
@@ -58,7 +59,10 @@ private:
     void decodeMp3(const uint8_t* data, size_t len);
     void decodeFlac(const uint8_t* data, size_t len);
     void flacOut(const uint8_t* pcm, size_t n);
-    bool accept(int rate, int channels, int bits);
+    bool accept(int rate, int channels, int bits, bool bigEndian = false);
+    void emitPcm(const uint8_t* data, size_t len);      // WAV and raw PCM: any depth, mono or stereo
+    void emitStereo16(const int16_t* samples, size_t frames);
+    void emitDecoded(const uint8_t* pcm, size_t n);     // the output of a decoder: stereo 16 bit
     void fail(const std::string& why) {
         if (error_.empty()) error_ = why;
     }
@@ -72,6 +76,12 @@ private:
     WavHeaderParser wav_;
     std::unique_ptr<Mp3Decoder> mp3_;
     std::unique_ptr<FlacInput> flac_;
+    std::unique_ptr<Resampler> resampler_;  // when the rate of the stream is not 44.1 or 48 kHz
+    int srcChannels_ = 2;
+    int srcBits_ = 16;
+    bool srcBigEndian_ = false;
+    std::string carry_;  // the bytes of a frame that the last piece cut
+    bool finished_ = false;
     std::string playlistText_;
     std::string peek_;  // the first bytes of the body while the kind of the stream is not known
     Kind kind_ = Undecided;

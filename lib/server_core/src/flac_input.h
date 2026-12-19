@@ -1,6 +1,6 @@
 // FLAC from a byte stream (a file or radio over HTTP): the metadata blocks are read (STREAMINFO sets the format, the rest is skipped), the frames are found without an index
 // (a frame ends where the next one starts and decodes with both CRCs right; a damaged frame is dropped when the next one decodes) and decoded with the decoder of esp-sendspin-core.
-// Mono is made stereo. Only 16 bit at 44.1 or 48 kHz goes on (what the players take); anything else is refused with the reason.
+// Mono is made stereo; 8 to 24 bit streams come out as 16 bit (the rate is the caller's business: the input pipeline converts it).
 #pragma once
 #include <cstdint>
 #include <functional>

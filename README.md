@@ -30,11 +30,11 @@ Windows "Cast to device") that picks it plays a track on the whole group, throug
 
 * Actions: SetAVTransportURI, Play, Pause, Stop, the Get... actions of the three services, volume and mute (the **group** volume and mute, the same as a Sendspin controller sets). Seek, Next and
   Previous answer with the UPnP "not available" errors; the control point sends the tracks one by one. When a track ends the transport returns to STOPPED, so the control point goes on.
-* Formats: MP3, **FLAC** (16 bit, 44.1 or 48 kHz, mono or stereo), WAV and raw PCM (L16), http and https; the title comes from the metadata of the control point.
+* Formats: MP3, **FLAC** (8 to 24 bit, mono or stereo), WAV and raw PCM (`audio/L16` is big endian as the standard says), http and https; the title comes from the metadata of the control point. Any sample rate is converted to 44.1 or 48 kHz (a polyphase filter, 90 dB stop band; 22.05, 88.2 and 176.4 kHz go to 44.1, 8, 16, 32, 64, 96 and 192 kHz to 48) and any depth to 16 bit; mono is played on both channels. More than two channels are refused with the reason.
 * Pause stops reading and ends the stream at once; Play goes on where the reading stopped (up to a second of audio in the buffer is skipped). A server that closed the connection meanwhile makes
   Play start the track again.
 * **UPnP has no password**: while the switch *DLNA renderer* (Device card, System tab, on by default) is on, anyone on the network can play an address on the group. Switch it off if that is not what you want.
-* The *Status* tab shows the transport, the track and the number of subscribers. Not built: gapless playback (SetNextAVTransportURI), seeking, playlists on the device, 24 bit and 96 kHz FLAC.
+* The *Status* tab shows the transport, the track and the number of subscribers. Not built: gapless playback (SetNextAVTransportURI), seeking, playlists on the device, HLS, AAC, Ogg and Opus.
 
 ## Build
 

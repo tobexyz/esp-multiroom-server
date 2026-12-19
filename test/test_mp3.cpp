@@ -132,7 +132,7 @@ TEST(input_recognises_mp3_by_its_start_and_refuses_rates_it_can_not_play) {
         p.setSink([](const uint8_t*, size_t) {});
         std::string wire = "HTTP/1.1 200 OK\r\nContent-Type: audio/mpeg\r\n\r\n" + readFile("tone_22050_mono.mp3");
         p.feed((const uint8_t*)wire.data(), wire.size());
-        CHECK(!p.ok());
-        CHECK(p.error().find("22050") != std::string::npos);
+        CHECK(p.ok());  // 22.05 kHz is converted to 44.1 kHz
+        CHECK_EQ(p.format().sampleRate, 44100);
     }
 }

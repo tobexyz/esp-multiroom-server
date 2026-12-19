@@ -56,14 +56,9 @@ bool FlacInput::parseHeader() {
             if (first) {
                 header_.push_back(0x80);  // the one block of the codec header is the last
                 header_.insert(header_.end(), buf_.begin() + 1, buf_.begin() + 4 + (long)length);
+                decoder_.setConvertDepth(true);  // 8 to 24 bit come out as 16 bit
                 if (!decoder_.init(header_.data(), header_.size())) {
                     error_ = decoder_.error();
-                    return false;
-                }
-                const sp::FlacDecoder::Info& i = decoder_.info();
-                if (i.bitsPerSample != 16 || (i.sampleRate != 44100 && i.sampleRate != 48000)) {
-                    error_ = "only 16 bit FLAC at 44100 or 48000 Hz can be played, not " + std::to_string(i.sampleRate) + " Hz, " + std::to_string(i.channels) +
-                             " channels, " + std::to_string(i.bitsPerSample) + " bit";
                     return false;
                 }
                 known_ = true;

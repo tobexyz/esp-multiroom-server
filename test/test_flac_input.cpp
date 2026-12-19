@@ -95,13 +95,17 @@ TEST(flac_is_recognised_by_its_first_bytes_when_the_type_says_nothing) {
     CHECK_EQ(r2.pcm.size(), (size_t)26460 * 4);
 }
 
-TEST(flac_other_rates_and_depths_are_refused_with_the_reason) {
+TEST(flac_other_rates_are_converted_and_a_deeper_file_is_played_as_16_bit) {
     Result low = run(readFile("tone_22050_stereo.flac"), 1000);
-    CHECK(low.pcm.empty());
-    CHECK(low.error.find("22050") != std::string::npos);
+    CHECK(low.error.empty());
+    CHECK_EQ(low.rate, 44100);
+    CHECK(std::abs((long)(low.pcm.size() / 4) - 26460) <= 3);  // 0.6 s
+    CHECK(strength(low.pcm, 0, 1000, 44100) > 0.08);
     Result deep = run(readFile("tone_44100_24bit.flac"), 1000);
-    CHECK(deep.pcm.empty());
-    CHECK(!deep.error.empty());
+    CHECK(deep.error.empty());
+    CHECK_EQ(deep.rate, 44100);
+    CHECK_EQ(deep.pcm.size(), (size_t)17640 * 4);  // 0.4 s
+    CHECK(strength(deep.pcm, 0, 1000, 44100) > 0.08);
 }
 
 TEST(flac_skips_an_id3_tag_in_front) {
