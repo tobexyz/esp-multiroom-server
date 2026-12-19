@@ -1,0 +1,69 @@
+// The input of the server: the bytes of the HTTP response of an audio stream become PCM. The layers: the head of the response, the chunked transfer coding, the ICY
+// metadata (the title), the WAV header, then PCM. Only 16 bit stereo PCM at 44.1 or 48 kHz goes on (what the players of the first version take); anything else is
+// refused with the reason. No sockets: the owner gives the bytes it read.
+#pragma once
+#include <functional>
+#include <memory>
+#include <string>
+
+#include "http.h"
+#include "icy.h"
+#include "role_player.h"
+#include "wav.h"
+
+namespace mr {
+
+class InputPipeline {
+public:
+    struct Config {
+        std::string format = "auto";  // auto (from the content type, then from the start of the stream), wav, pcm
+        int rate = 44100;             // the rate of raw PCM that names none
+    };
+    typedef std::function<void(const uint8_t*, size_t)> Sink;
+
+    InputPipeline() {}
+    explicit InputPipeline(const Config& config) : cfg_(config) {}
+
+    void setSink(const Sink& sink) { sink_ = sink; }
+    void feed(const uint8_t* data, size_t len);
+
+    bool ok() const { return error_.empty(); }
+    const std::string& error() const { return error_; }
+    bool headReady() const { return head_.done(); }
+    const HttpHead& head() const { return head_.head(); }
+    bool redirect() const { return head_.done() && head_.head().redirect(); }
+    std::string location() const { return head_.head().location(); }
+    bool formatKnown() const { return formatKnown_; }
+    const sp::PcmFormat& format() const { return format_; }
+    const std::string& title() const { return icy_ ? icy_->title() : empty_; }
+    bool takeTitleChanged() { return icy_ && icy_->takeTitleChanged(); }
+    /// The name the station gave (icy-name), if any.
+    std::string stationName() const { return head_.done() ? head_.head().header("icy-name") : std::string(); }
+
+private:
+    enum Kind { Undecided, Wav, Raw };
+    void onHead();
+    void body(const uint8_t* data, size_t len);
+    void afterIcy(const uint8_t* data, size_t len);
+    void toPcm(const uint8_t* data, size_t len);
+    bool accept(int rate, int channels, int bits);
+    void fail(const std::string& why) {
+        if (error_.empty()) error_ = why;
+    }
+
+    Config cfg_;
+    Sink sink_;
+    HttpHeadParser head_;
+    ChunkedDecoder chunked_;
+    bool useChunked_ = false;
+    std::unique_ptr<IcyDemux> icy_;
+    WavHeaderParser wav_;
+    std::string peek_;  // the first bytes of the body while the kind of the stream is not known
+    Kind kind_ = Undecided;
+    bool formatKnown_ = false;
+    sp::PcmFormat format_;
+    std::string error_;
+    std::string empty_;
+};
+
+}  // namespace mr
