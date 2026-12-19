@@ -1,6 +1,7 @@
 #include "input_task.h"
 
 #include <WiFi.h>
+#include <WiFiClientSecure.h>
 
 #include "event_log.h"
 #include "http.h"
@@ -31,19 +32,37 @@ bool stillWanted(uint32_t generation) { return gWanted && gGeneration == generat
 enum Outcome { Stopped, Ended, Failed, Redirect, Fatal };
 
 Outcome playOnce(const mr::Url& url, uint32_t generation, std::string& redirectTo) {
-    WiFiClient client;
-    client.setTimeout(3);
+    WiFiClient plain;
+    WiFiClientSecure secure;
+    Client* client = &plain;
     publish("connecting");
-    if (!client.connect(url.host.c_str(), (uint16_t)url.port, 5000)) {
-        publish("reconnecting", "cannot connect to " + url.host + ":" + std::to_string(url.port));
-        return Failed;
+    if (url.secure) {
+        if (state::settings().httpsInsecure) secure.setInsecure();  // the user asked not to check the certificate
+        else secure.useBuiltinCACertBundle();                       // the roots of the Mozilla list
+        secure.setHandshakeTimeout(10);
+        secure.setTimeout(5);
+        client = &secure;
+        if (!secure.connect(url.host.c_str(), (uint16_t)url.port, 8000)) {
+            char reason[100] = "";
+            secure.lastError(reason, sizeof(reason));
+            publish("reconnecting", "cannot connect to " + url.host + " over https" + (reason[0] ? std::string(": ") + reason : std::string()));
+            return Failed;
+        }
+    } else {
+        plain.setTimeout(3);
+        if (!plain.connect(url.host.c_str(), (uint16_t)url.port, 5000)) {
+            publish("reconnecting", "cannot connect to " + url.host + ":" + std::to_string(url.port));
+            return Failed;
+        }
+        plain.setNoDelay(true);
     }
-    client.setNoDelay(true);
-    std::string request = "GET " + url.path + " HTTP/1.1\r\nHost: " + url.host + (url.port == 80 ? "" : ":" + std::to_string(url.port)) +
+    std::string request = "GET " + url.path + " HTTP/1.1\r\nHost: " + url.host + ((url.port == 80 && !url.secure) || (url.port == 443 && url.secure) ? "" : ":" + std::to_string(url.port)) +
                           "\r\nUser-Agent: esp-multiroom-server/" FW_VERSION "\r\nIcy-MetaData: 1\r\nAccept: */*\r\nConnection: close\r\n\r\n";
-    client.write((const uint8_t*)request.data(), request.size());
+    client->write((const uint8_t*)request.data(), request.size());
 
-    mr::InputPipeline pipeline;
+    mr::InputPipeline::Config pipelineConfig;
+    pipelineConfig.pathHint = url.path;
+    mr::InputPipeline pipeline(pipelineConfig);
     bool formatSet = false;
     uint64_t bytes = 0;
     std::string lastTitle;
@@ -70,9 +89,9 @@ Outcome playOnce(const mr::Url& url, uint32_t generation, std::string& redirectT
     uint32_t lastData = millis();
     bool playing = false;
     while (stillWanted(generation)) {
-        int available = client.available();
+        int available = client->available();
         if (available > 0) {
-            int n = client.read(buffer, available < (int)sizeof(buffer) ? available : (int)sizeof(buffer));
+            int n = client->read(buffer, available < (int)sizeof(buffer) ? available : (int)sizeof(buffer));
             if (n > 0) {
                 lastData = millis();
                 bytes += (uint64_t)n;
@@ -80,12 +99,12 @@ Outcome playOnce(const mr::Url& url, uint32_t generation, std::string& redirectT
                 if (!pipeline.ok()) {
                     publish("error", pipeline.error());
                     event_log::add("input: %s", pipeline.error().c_str());
-                    client.stop();
+                    client->stop();
                     return Fatal;
                 }
                 if (pipeline.redirect()) {
                     redirectTo = pipeline.location();
-                    client.stop();
+                    client->stop();
                     return Redirect;
                 }
                 if (pipeline.formatKnown() && !playing) {
@@ -101,17 +120,32 @@ Outcome playOnce(const mr::Url& url, uint32_t generation, std::string& redirectT
                 gStatus.bytes = bytes;
             }
         } else {
-            if (!client.connected()) break;
+            if (!client->connected()) break;
+            if (pipeline.isPlaylist() && millis() - lastData > 1500) break;  // a playlist is short: nothing more is coming
             if (millis() - lastData > 15000) {
                 publish("reconnecting", "no data for 15 seconds");
-                client.stop();
+                client->stop();
                 return Failed;
             }
             vTaskDelay(pdMS_TO_TICKS(5));
         }
     }
-    client.stop();
+    client->stop();
     if (!stillWanted(generation)) return Stopped;
+    if (pipeline.headReady() && pipeline.isPlaylist()) {
+        mr::PlaylistResult list = pipeline.playlist();
+        if (list.hls) {
+            publish("error", "HLS streams (m3u8 with segments) are not supported");
+            return Fatal;
+        }
+        if (list.urls.empty()) {
+            publish("error", "the playlist names no stream");
+            return Fatal;
+        }
+        redirectTo = url.resolve(list.urls[0]);
+        event_log::add("playlist: %s", redirectTo.c_str());
+        return Redirect;
+    }
     if (!pipeline.headReady()) {
         publish("reconnecting", "the server closed the connection");
         return Failed;
@@ -152,7 +186,7 @@ void task(void*) {
             Outcome o = playOnce(url, generation, redirectTo);
             if (o == Redirect) {
                 std::string reason;
-                if (++redirects > 4 || !url.parse(redirectTo, &reason)) {
+                if (++redirects > 6 || !url.parse(redirectTo, &reason)) {
                     publish("error", redirects > 4 ? std::string("too many redirects") : "the redirect is not usable: " + reason);
                     gWanted = false;
                 }

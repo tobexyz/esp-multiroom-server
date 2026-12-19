@@ -41,7 +41,15 @@ void InputPipeline::onHead() {
     if (metaint > 0) icy_.reset(new IcyDemux(metaint));
     std::string type = lowerOf(h.contentType());
     std::string wanted = lowerOf(cfg_.format);
-    if (wanted == "wav" || type.find("wav") != std::string::npos) {
+    std::string hint = lowerOf(cfg_.pathHint);
+    hint = hint.substr(0, hint.find('?'));
+    bool generic = type.empty() || type.find("text/") == 0 || type.find("octet-stream") != std::string::npos;
+    bool listName = hint.size() > 4 && (hint.compare(hint.size() - 4, 4, ".m3u") == 0 || hint.compare(hint.size() - 4, 4, ".pls") == 0 ||
+                                        (hint.size() > 5 && hint.compare(hint.size() - 5, 5, ".m3u8") == 0));
+    if (type.find("mpegurl") != std::string::npos || type.find("scpls") != std::string::npos || type.find("pls+") != std::string::npos ||
+        type.find("m3u") != std::string::npos || (generic && listName)) {
+        kind_ = Playlist;
+    } else if (wanted == "wav" || type.find("wav") != std::string::npos) {
         kind_ = Wav;
     } else if (wanted == "pcm" || type.find("audio/l16") != std::string::npos) {
         int rate = parameter(type, "rate");
@@ -92,9 +100,12 @@ void InputPipeline::toPcm(const uint8_t* data, size_t len) {
     if (kind_ == Undecided) {
         // the type said nothing: a WAV starts with "RIFF"; anything else is not known
         peek_.append((const char*)data, len);
-        if (peek_.size() < 4) return;
+        if (peek_.size() < 10) return;  // enough to tell WAV, MP3 and the playlists apart
+        std::string startLower = lowerOf(peek_.substr(0, 10));
         if (peek_.compare(0, 4, "RIFF") == 0) {
             kind_ = Wav;
+        } else if (startLower.compare(0, 7, "#extm3u") == 0 || startLower.compare(0, 9, "[playlist") == 0) {
+            kind_ = Playlist;
         } else if (peek_.compare(0, 3, "ID3") == 0 || ((uint8_t)peek_[0] == 0xFF && ((uint8_t)peek_[1] & 0xE0) == 0xE0)) {
             kind_ = Mp3;  // an ID3 tag or the sync word of an MPEG audio frame
             mp3_.reset(new Mp3Decoder());
@@ -105,6 +116,11 @@ void InputPipeline::toPcm(const uint8_t* data, size_t len) {
         held.swap(peek_);
         data = (const uint8_t*)held.data();
         return toPcm(data, held.size());
+    }
+    if (kind_ == Playlist) {
+        if (playlistText_.size() + len > 16 * 1024) return fail("the playlist is too long");
+        playlistText_.append((const char*)data, len);
+        return;
     }
     if (kind_ == Mp3) return decodeMp3(data, len);
     if (kind_ == Wav && !formatKnown_) {

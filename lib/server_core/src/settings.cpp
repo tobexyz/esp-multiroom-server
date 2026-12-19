@@ -26,6 +26,10 @@ bool Settings::apply(const sp::Json& patch, std::string* error) {
         if (!v->isBool()) return fail("controller must be true or false");
         next.controller = v->asBool();
     }
+    if ((v = patch.get("httpsInsecure")) != nullptr) {
+        if (!v->isBool()) return fail("httpsInsecure must be true or false");
+        next.httpsInsecure = v->asBool();
+    }
     if ((v = patch.get("inputUrl")) != nullptr) {
         if (!v->isString()) return fail("the address must be text");
         if (!v->asString().empty()) {
@@ -81,6 +85,7 @@ sp::Json Settings::toJson(bool secrets) const {
     if (secrets) j.set("webPassword", sp::Json::string(webPassword));
     else j.set("hasPassword", sp::Json::boolean(!webPassword.empty()));
     j.set("controller", sp::Json::boolean(controller));
+    j.set("httpsInsecure", sp::Json::boolean(httpsInsecure));
     j.set("inputUrl", sp::Json::string(inputUrl));
     sp::Json list = sp::Json::array();
     for (const std::string& id : players) list.push(sp::Json::string(id));

@@ -41,8 +41,8 @@ TEST(settings_input_url_is_checked) {
     std::string err;
     CHECK(s.apply(ok, &err));
     CHECK_EQ(s.inputUrl, std::string("http://radio.example.com:8000/live.mp3"));
-    CHECK(!s.apply(https, &err));
-    CHECK(err.find("https") != std::string::npos);
+    CHECK(s.apply(https, &err));  // https is played too
+    CHECK_EQ(s.inputUrl, std::string("https://radio.example.com/live.mp3"));
     CHECK(!s.apply(junk, &err));
     sp::Json empty;
     sp::Json::parse("{\"inputUrl\":\"\"}", empty);
@@ -106,4 +106,17 @@ TEST(settings_controller_access_is_on_by_default_and_can_be_switched) {
     CHECK(!s.controller);
     CHECK(!s.apply(bad, &err));
     CHECK(s.toJson(false).dump().find("\"controller\":false") != std::string::npos);
+}
+
+TEST(settings_https_certificates_are_checked_unless_the_user_says_otherwise) {
+    mr::Settings s;
+    CHECK(!s.httpsInsecure);
+    sp::Json on, bad;
+    sp::Json::parse("{\"httpsInsecure\":true}", on);
+    sp::Json::parse("{\"httpsInsecure\":1}", bad);
+    std::string err;
+    CHECK(s.apply(on, &err));
+    CHECK(s.httpsInsecure);
+    CHECK(!s.apply(bad, &err));
+    CHECK(s.toJson(false).dump().find("\"httpsInsecure\":true") != std::string::npos);
 }

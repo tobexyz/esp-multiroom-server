@@ -16,6 +16,7 @@ struct Settings {
     bool controller = true;
 
     // the input
+    bool httpsInsecure = false;  // https: do not check the certificate of the server (self-signed, a root the device does not know)
     std::string inputUrl;  // an http:// address; empty: no input
 
     // the players of the group: the names they announce with mDNS (at most 8)

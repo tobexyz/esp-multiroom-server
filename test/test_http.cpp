@@ -104,13 +104,40 @@ TEST(url_is_split_into_host_port_and_path) {
     CHECK_EQ(u.path, std::string("/"));
 }
 
+TEST(url_knows_https) {
+    mr::Url u;
+    CHECK(u.parse("https://radio.example.com/live"));
+    CHECK(u.secure);
+    CHECK_EQ(u.port, 443);
+    CHECK(u.parse("HTTPS://radio.example.com:8443/live?x=1"));
+    CHECK(u.secure);
+    CHECK_EQ(u.port, 8443);
+    CHECK_EQ(u.path, std::string("/live?x=1"));
+    CHECK(u.parse("http://radio.example.com/live"));
+    CHECK(!u.secure);
+}
+
+TEST(url_gives_its_origin_and_resolves_references) {
+    mr::Url base;
+    CHECK(base.parse("http://radio.example.com:8000/streams/live.m3u"));
+    CHECK_EQ(base.origin(), std::string("http://radio.example.com:8000"));
+    mr::Url plain;
+    CHECK(plain.parse("https://a.example.com/x.pls"));
+    CHECK_EQ(plain.origin(), std::string("https://a.example.com"));
+    CHECK_EQ(base.resolve("http://other.example/s.mp3"), std::string("http://other.example/s.mp3"));
+    CHECK_EQ(base.resolve("https://other.example/s"), std::string("https://other.example/s"));
+    CHECK_EQ(base.resolve("/live/a.mp3"), std::string("http://radio.example.com:8000/live/a.mp3"));
+    CHECK_EQ(base.resolve("a.mp3"), std::string("http://radio.example.com:8000/streams/a.mp3"));
+    CHECK_EQ(base.resolve("//cdn.example.com/a.mp3"), std::string("http://cdn.example.com/a.mp3"));
+    CHECK_EQ(plain.resolve("//cdn.example.com/a.mp3"), std::string("https://cdn.example.com/a.mp3"));
+}
+
 TEST(url_refuses_what_it_can_not_play) {
     mr::Url u;
     std::string why;
-    CHECK(!u.parse("https://radio.example.com/stream", &why));
-    CHECK(why.find("https") != std::string::npos);
     CHECK(!u.parse("ftp://x/y", &why));
     CHECK(!u.parse("http://", &why));
+    CHECK(!u.parse("https://", &why));
     CHECK(!u.parse("http://host:99999/x", &why));
     CHECK(!u.parse("http://ho st/x", &why));
     CHECK(!u.parse(std::string("http://host/") + std::string(400, 'a'), &why));

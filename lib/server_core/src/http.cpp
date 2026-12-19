@@ -172,15 +172,21 @@ bool Url::parse(const std::string& text, std::string* why) {
     if (text.empty()) return fail("no address");
     if (text.size() > kMaxUrl) return fail("the address is too long");
     std::string t = text;
-    secure = false;
-    if (lower(t.substr(0, 8)) == "https://") return fail("https is not supported yet: use an http:// address");
-    if (lower(t.substr(0, 7)) != "http://") return fail("the address must start with http://");
-    t = t.substr(7);
+    bool https;
+    if (lower(t.substr(0, 8)) == "https://") {
+        https = true;
+        t = t.substr(8);
+    } else if (lower(t.substr(0, 7)) == "http://") {
+        https = false;
+        t = t.substr(7);
+    } else {
+        return fail("the address must start with http:// or https://");
+    }
     size_t slash = t.find('/');
     std::string authority = slash == std::string::npos ? t : t.substr(0, slash);
     std::string p = slash == std::string::npos ? std::string("/") : t.substr(slash);
     if (authority.empty()) return fail("no host in the address");
-    int portNumber = 80;
+    int portNumber = https ? 443 : 80;
     size_t colon = authority.rfind(':');
     std::string h = authority;
     if (colon != std::string::npos) {
@@ -200,10 +206,30 @@ bool Url::parse(const std::string& text, std::string* why) {
     for (char c : p) {
         if ((unsigned char)c <= ' ' || (unsigned char)c == 0x7F) return fail("bad character in the address");
     }
+    secure = https;
     host = h;
     port = portNumber;
     path = p;
     return true;
+}
+
+std::string Url::origin() const {
+    std::string o = secure ? "https://" : "http://";
+    o += host;
+    if (port != (secure ? 443 : 80)) o += ":" + std::to_string(port);
+    return o;
+}
+
+std::string Url::resolve(const std::string& ref) const {
+    std::string r = ref;
+    std::string low = lower(r.substr(0, 8));
+    if (low.compare(0, 7, "http://") == 0 || low.compare(0, 8, "https://") == 0) return r;
+    if (r.compare(0, 2, "//") == 0) return std::string(secure ? "https:" : "http:") + r;
+    if (!r.empty() && r[0] == '/') return origin() + r;
+    std::string dir = path.substr(0, path.find('?'));
+    size_t slash = dir.rfind('/');
+    dir = slash == std::string::npos ? std::string("/") : dir.substr(0, slash + 1);
+    return origin() + dir + r;
 }
 
 }  // namespace mr

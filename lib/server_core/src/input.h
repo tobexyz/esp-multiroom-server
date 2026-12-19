@@ -9,6 +9,7 @@
 #include "http.h"
 #include "icy.h"
 #include "mp3_decoder.h"
+#include "playlist.h"
 #include "role_player.h"
 #include "wav.h"
 
@@ -19,6 +20,7 @@ public:
     struct Config {
         std::string format = "auto";  // auto (from the content type, then from the start of the stream), wav, pcm
         int rate = 44100;             // the rate of raw PCM that names none
+        std::string pathHint;         // the path of the address (".m3u", ".pls" name a playlist when the type says nothing)
     };
     typedef std::function<void(const uint8_t*, size_t)> Sink;
 
@@ -34,6 +36,9 @@ public:
     const HttpHead& head() const { return head_.head(); }
     bool redirect() const { return head_.done() && head_.head().redirect(); }
     std::string location() const { return head_.head().location(); }
+    /// The answer is a playlist (M3U or PLS): nothing is played; {@link #playlist()} names the streams (when the whole answer was read)
+    bool isPlaylist() const { return kind_ == Playlist; }
+    PlaylistResult playlist() const { return parsePlaylist(playlistText_); }
     bool formatKnown() const { return formatKnown_; }
     const sp::PcmFormat& format() const { return format_; }
     const std::string& title() const { return icy_ ? icy_->title() : empty_; }
@@ -42,7 +47,7 @@ public:
     std::string stationName() const { return head_.done() ? head_.head().header("icy-name") : std::string(); }
 
 private:
-    enum Kind { Undecided, Wav, Raw, Mp3 };
+    enum Kind { Undecided, Wav, Raw, Mp3, Playlist };
     void onHead();
     void body(const uint8_t* data, size_t len);
     void afterIcy(const uint8_t* data, size_t len);
@@ -61,6 +66,7 @@ private:
     std::unique_ptr<IcyDemux> icy_;
     WavHeaderParser wav_;
     std::unique_ptr<Mp3Decoder> mp3_;
+    std::string playlistText_;
     std::string peek_;  // the first bytes of the body while the kind of the stream is not known
     Kind kind_ = Undecided;
     bool formatKnown_ = false;

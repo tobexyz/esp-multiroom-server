@@ -94,7 +94,7 @@ bool PlayerLink::onStart(const sp::PcmFormat& format) {
 
 void PlayerLink::onChunk(int64_t timestampMicros, const uint8_t* pcm, size_t len) {
     kit::Guard g(mutex_);
-    if (!wantStream_) return;
+    if (!wantStream_ || !ready_) return;  // a player that is not connected yet: the chunks would be late, they are not counted as dropped
     queue_->push(timestampMicros, pcm, len);
 }
 
@@ -222,6 +222,7 @@ bool PlayerLink::serve(WiFiClient& client) {
                 good = true;
                 setState("ready");
                 kit::Guard g(mutex_);
+                ready_ = true;
                 status_.name = session.client().name.empty() ? announcedName_ : session.client().name;
                 event_log::add("%s: ready (%s)", id_.c_str(), session.client().productName.c_str());
             }
@@ -314,6 +315,8 @@ bool PlayerLink::serve(WiFiClient& client) {
     session.onDisconnected();
     event_log::add("%s: connection ended (%s)", id_.c_str(), why.c_str());
     kit::Guard g(mutex_);
+    ready_ = false;
+    queue_->clear();
     status_.connected = false;
     status_.streaming = false;
     status_.error = why;

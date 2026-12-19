@@ -21,7 +21,9 @@ static const char kServerSections[] PROGMEM = R"HTML(<section id="status" class=
   <div class="row"><label for="url">Address</label><input id="url" type="text" maxlength="300" autocapitalize="off" autocomplete="off" placeholder="http://radio.example.com:8000/stream.wav"></div>
   <div class="row"><label></label><button class="b" id="play">Save and play</button><button class="b alt" id="stop">Stop</button></div>
   <div class="msg" id="imsg"></div>
-  <small>An http:// address of an MP3 stream (internet radio), of a WAV stream or of raw PCM (audio/L16). 44.1 or 48 kHz; a mono MP3 is played on both channels. FLAC and https come later.</small></div>
+  <div class="row"><label for="httpsInsecure">Do not check https</label><input id="httpsInsecure" type="checkbox"></div>
+  <small>For https addresses the certificate of the server is checked against the usual list of roots. Tick this only for a server that has a certificate of its own (and you trust).</small>
+  <small>An http:// or https:// address of an MP3 stream (internet radio), of a playlist (.m3u or .pls) that names one, of a WAV stream or of raw PCM (audio/L16). 44.1 or 48 kHz; a mono MP3 is played on both channels. FLAC and HLS come later.</small></div>
  <div class="card"><h2>Players</h2>
   <div id="plist"></div>
   <div class="row"><button class="b alt" id="rescan">Search again</button></div>
@@ -30,12 +32,11 @@ static const char kServerSections[] PROGMEM = R"HTML(<section id="status" class=
 </section>
 <section id="audio">
  <div class="card"><h2>Speaker of this device</h2>
-  <div class="row"><label for="localOutput">Play here too</label><input id="localOutput" type="checkbox"></div>
   <div class="row"><label for="output">Output</label><select id="output"><option value="headphone">Headphones (3.5 mm jack)</option><option value="speaker">Loudspeakers (terminals)</option><option value="line">Line out (3.5 mm jack, fixed level)</option></select></div>
   <div class="row"><label for="volume">Volume</label><input id="volume" type="range" min="0" max="100"><output></output></div>
   <div class="row"><label for="muted">Mute</label><input id="muted" type="checkbox"></div>
   <div class="row"><label for="outputDelayMs">Output delay (ms)</label><input id="outputDelayMs" type="number" min="0" max="5000"></div>
-  <small>The board plays the stream itself, in step with the players. The delay is that of what is behind the DAC (an external amplifier or wireless speakers).</small>
+  <small>This is the speaker of the board; tick <b>This device</b> in the list of players on the Stream tab to play on it. The delay is that of what is behind the DAC (an external amplifier or wireless speakers).</small>
  </div>
  <div class="card"><h2>Test tone</h2>
   <div class="row"><button class="b alt" id="tl">Left</button><button class="b alt" id="tb">Both</button><button class="b alt" id="tr">Right</button></div>
@@ -57,20 +58,20 @@ static const char kServerDeviceCard[] PROGMEM = R"HTML( <div class="card"><h2>De
 )HTML";
 
 static const char kServerScript[] PROGMEM = R"HTML(let S={},plist='',timer=null,pend={};
-const AF=['output','volume','muted','outputDelayMs','localOutput'];
+const AF=['output','volume','muted','outputDelayMs'];
 function fillAudio(s){AF.forEach(k=>{const e=$(k);if(!e||document.activeElement===e)return;if(e.type==='checkbox')e.checked=!!s[k];else e.value=s[k];const o=e.nextElementSibling;if(o&&o.tagName==='OUTPUT')o.textContent=s[k]})}
 AF.forEach(k=>{const e=$(k);e.oninput=e.onchange=()=>{const v=e.type==='checkbox'?e.checked:(e.type==='range'||e.type==='number')?+e.value:e.value;const o=e.nextElementSibling;if(o&&o.tagName==='OUTPUT')o.textContent=v;pend[k]=v;clearTimeout(timer);timer=setTimeout(saveAudio,300)}});
 async function saveAudio(){const p=pend;pend={};const r=await jpost('/api/settings',p);if(r.ok){msg('amsg','Saved','ok');fill(r.data.settings)}else msg('amsg',r.data.error||'Not saved','err')}
 [['tl','left'],['tb','both'],['tr','right']].forEach(([id,channel])=>$(id).onclick=async()=>{const r=await jpost('/api/tone',{channel});msg('amsg',r.ok?'Playing the test tone':(r.data.error||'No tone'),r.ok?'ok':'err')});
-function fill(s){S=s;const n=$('deviceName'),u=$('url'),c=$('controller');if(c)c.checked=!!s.controller;fillAudio(s);if(n&&document.activeElement!==n)n.value=s.deviceName;if(u&&document.activeElement!==u)u.value=s.inputUrl||'';$('title').textContent=s.deviceName}
+function fill(s){S=s;const n=$('deviceName'),u=$('url'),c=$('controller');if(c)c.checked=!!s.controller;const hi=$('httpsInsecure');if(hi&&document.activeElement!==hi)hi.checked=!!s.httpsInsecure;fillAudio(s);if(n&&document.activeElement!==n)n.value=s.deviceName;if(u&&document.activeElement!==u)u.value=s.inputUrl||'';$('title').textContent=s.deviceName}
 $('dsave').onclick=async()=>{const p={deviceName:$('deviceName').value,controller:$('controller').checked};if($('webPassword').value)p.webPassword=$('webPassword').value;const r=await jpost('/api/settings',p);if(r.ok){msg('dmsg',r.data.needsRestart?'Saved. Restart for the new name.':'Saved','ok');$('webPassword').value='';fill(r.data.settings);if(p.webPassword)setTimeout(()=>location.reload(),800)}else msg('dmsg',r.data.error||'Not saved','err')};
 $('dclear').onclick=async()=>{const r=await jpost('/api/settings',{webPassword:''});msg('dmsg',r.ok?'The web UI is open now':(r.data.error||'Not saved'),r.ok?'ok':'err');if(r.ok)fill(r.data.settings)};
-$('play').onclick=async()=>{const u=$('url').value.trim();if(u!==(S.inputUrl||'')){const w=await jpost('/api/settings',{inputUrl:u});if(!w.ok){msg('imsg',w.data.error||'Not saved','err');return}fill(w.data.settings)}const r=await jpost('/api/play');msg('imsg',r.ok?'Starting...':(r.data.error||'Cannot start'),r.ok?'ok':'err')};
+$('play').onclick=async()=>{const u=$('url').value.trim();const hv=$('httpsInsecure').checked;if(u!==(S.inputUrl||'')||hv!==!!S.httpsInsecure){const w=await jpost('/api/settings',{inputUrl:u,httpsInsecure:hv});if(!w.ok){msg('imsg',w.data.error||'Not saved','err');return}fill(w.data.settings)}const r=await jpost('/api/play');msg('imsg',r.ok?'Starting...':(r.data.error||'Cannot start'),r.ok?'ok':'err')};
 $('stop').onclick=async()=>{await jpost('/api/stop');msg('imsg','Stopped','ok')};
 $('rescan').onclick=async()=>{await jpost('/api/players/scan');msg('pmsg','Searching...','ok')};
-async function chose(){const ids=[...document.querySelectorAll('#plist input')].filter(c=>c.checked).map(c=>c.dataset.id);const r=await jpost('/api/settings',{players:ids});msg('pmsg',r.ok?'Saved':(r.data.error||'Not saved'),r.ok?'ok':'err')}
+async function chose(){const all=[...document.querySelectorAll('#plist input')].filter(c=>c.checked).map(c=>c.dataset.id);const ids=all.filter(i=>i!=='local');const r=await jpost('/api/settings',{players:ids,localOutput:all.includes('local')});msg('pmsg',r.ok?'Saved':(r.data.error||'Not saved'),r.ok?'ok':'err')}
 function renderPlayers(list){const key=JSON.stringify(list.map(p=>[p.id,p.name,p.selected,p.found]));if(key===plist)return;plist=key;const box=$('plist');box.innerHTML='';if(!list.length){box.innerHTML='<div class="msg">No player found yet.</div>';return}
- list.forEach(p=>{const d=document.createElement('div');d.className='row';const c=document.createElement('input');c.type='checkbox';c.checked=p.selected;c.dataset.id=p.id;c.onchange=chose;const l=document.createElement('label');l.style.flex='1';l.style.color='inherit';l.textContent=' '+p.name+(p.found?'':' (not found)');l.prepend(c);d.appendChild(l);box.appendChild(d)})}
+ list.forEach(p=>{const d=document.createElement('div');d.className='row';const c=document.createElement('input');c.type='checkbox';c.checked=p.selected;c.dataset.id=p.id;c.onchange=chose;const l=document.createElement('label');l.style.flex='1';l.style.color='inherit';l.textContent=' '+p.name+(p.found?'':(p.local?' (not ready)':' (not found)'));l.prepend(c);d.appendChild(l);box.appendChild(d)})}
 function kv2(id,rows){if(!rows.length){$(id).innerHTML='<div class="msg">-</div>';return}kv(id,rows)}
 async function status(){try{const s=await jget('/api/status');const i=s.input;
  $('dot').className='dot'+(i.streaming?' ok':'');$('connText').textContent=i.streaming?'streaming':i.state;

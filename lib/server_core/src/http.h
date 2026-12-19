@@ -63,8 +63,12 @@ struct Url {
     int port = 80;
     std::string path = "/";
     bool secure = false;
-    /// @return false with the reason in {@code why}: not http, no host, a bad port, too long
+    /// http:// or https:// ; @return false with the reason in {@code why}: another scheme, no host, a bad port, too long
     bool parse(const std::string& text, std::string* why = nullptr);
+    /// "http://host:8000" (the port only when it is not the default of the scheme)
+    std::string origin() const;
+    /// The address that a playlist names relative to this one: absolute, "//host/path", "/path" or "path".
+    std::string resolve(const std::string& reference) const;
 };
 
 }  // namespace mr

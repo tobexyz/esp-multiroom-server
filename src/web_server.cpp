@@ -58,6 +58,19 @@ void handleStatus() {
     input.set("stalls", sp::Json::integer(stream::stalls()));
     j.set("input", input);
     sp::Json list = sp::Json::array();
+    {
+        // the speaker of this device is the first of the players that can be chosen
+        local_output::Status ls0 = local_output::status();
+        sp::Json p = sp::Json::object();
+        p.set("id", sp::Json::string("local"));
+        p.set("name", sp::Json::string("This device (speaker)"));
+        p.set("address", sp::Json::string(board::current().name()));
+        p.set("found", sp::Json::boolean(audio_out::ready()));
+        p.set("selected", sp::Json::boolean(s.localOutput));
+        p.set("state", sp::Json::string(!audio_out::ready() ? "the DAC is not ready" : ls0.playing ? "in sync" : "ready"));
+        p.set("local", sp::Json::boolean(true));
+        list.push(p);
+    }
     for (const players::Entry& e : players::list()) {
         sp::Json p = sp::Json::object();
         p.set("id", sp::Json::string(e.id));

@@ -70,6 +70,7 @@ private:
     std::string path_ = "/sendspin";
     std::string announcedName_;
     mr::ChunkQueue* queue_ = nullptr;
+    bool ready_ = false;       // the session is active: chunks are kept only then (before, they would only be late)
     bool wantStream_ = false;  // a stream is running and this link takes part
     bool streamStart_ = false; // a start to tell the player
     bool cmdClear_ = false;
