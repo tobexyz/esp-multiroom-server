@@ -285,3 +285,9 @@ TEST(ssdp_the_uuid_is_stable_and_has_the_shape_of_a_version_5_uuid) {
     key[0] ^= 1;
     CHECK(mr::deviceUuid(key) != a);
 }
+
+TEST(desc_both_position_counters_are_i4_because_cling_casts_them_to_integer) {
+    std::string x = mr::scpd("AVTransport");
+    CHECK(x.find("<name>RelativeCounterPosition</name><dataType>i4</dataType>") != std::string::npos);
+    CHECK(x.find("<name>AbsoluteCounterPosition</name><dataType>i4</dataType>") != std::string::npos);
+}

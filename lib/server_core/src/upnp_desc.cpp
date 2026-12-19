@@ -91,7 +91,7 @@ const std::vector<Service>& services() {
           {"RelativeTimePosition", "string", false, {}, nullptr},
           {"AbsoluteTimePosition", "string", false, {}, nullptr},
           {"RelativeCounterPosition", "i4", false, {}, nullptr},
-          {"AbsoluteCounterPosition", "ui4", false, {}, nullptr},
+          {"AbsoluteCounterPosition", "i4", false, {}, nullptr}  /* the specification says ui4, but Cling (YAACC) casts both counters to Integer */,
           {"CurrentTransportActions", "string", false, {}, nullptr},
           {"LastChange", "string", true, {}, nullptr},
           {"A_ARG_TYPE_SeekMode", "string", false, {"REL_TIME", "TRACK_NR"}, nullptr},
