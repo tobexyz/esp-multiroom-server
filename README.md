@@ -23,6 +23,19 @@ All connections are encrypted. Without pairing, nobody proves who the other side
 
 The pairings, approvals and the remembered players are in the flash (up to 16 pairings); the tokens you paste are kept in RAM until the pairing happens. A factory reset erases all of it.
 
+## DLNA / UPnP renderer
+
+The server announces itself as a **MediaRenderer** (SSDP, port 1900; control and description on port 80 of the web server). A control point (YAACC: *Play on...*, BubbleUPnP, Kodi, VLC,
+Windows "Cast to device") that picks it plays a track on the whole group, through the same input as the address on the *Stream* tab.
+
+* Actions: SetAVTransportURI, Play, Pause, Stop, the Get... actions of the three services, volume and mute (the **group** volume and mute, the same as a Sendspin controller sets). Seek, Next and
+  Previous answer with the UPnP "not available" errors; the control point sends the tracks one by one. When a track ends the transport returns to STOPPED, so the control point goes on.
+* Formats: MP3, **FLAC** (16 bit, 44.1 or 48 kHz, mono or stereo), WAV and raw PCM (L16), http and https; the title comes from the metadata of the control point.
+* Pause stops reading and ends the stream at once; Play goes on where the reading stopped (up to a second of audio in the buffer is skipped). A server that closed the connection meanwhile makes
+  Play start the track again.
+* **UPnP has no password**: while the switch *DLNA renderer* (Device card, System tab, on by default) is on, anyone on the network can play an address on the group. Switch it off if that is not what you want.
+* The *Status* tab shows the transport, the track and the number of subscribers. Not built: gapless playback (SetNextAVTransportURI), seeking, playlists on the device, 24 bit and 96 kHz FLAC.
+
 ## Build
 
 The MP3 decoder is a git submodule: `git clone --recurse-submodules https://github.com/tobexyz/esp-multiroom-server` (or `git submodule update --init` in an existing clone).
