@@ -1,6 +1,7 @@
 // The settings of the server that the web UI edits: validated on every change, stored as one JSON text.
 #pragma once
 #include <string>
+#include <vector>
 
 #include "json.h"
 
@@ -13,6 +14,9 @@ struct Settings {
 
     // the input
     std::string inputUrl;  // an http:// address; empty: no input
+
+    // the players of the group: the names they announce with mDNS (at most 8)
+    std::vector<std::string> players;
 
     // the speaker of this device (a member of the group)
     bool localOutput = true;

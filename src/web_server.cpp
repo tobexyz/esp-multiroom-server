@@ -3,6 +3,9 @@
 #include <esp_system.h>
 
 #include "event_log.h"
+#include "input_task.h"
+#include "players.h"
+#include "stream.h"
 #include "server_page.h"
 #include "state.h"
 #include "web_core.h"
@@ -36,6 +39,41 @@ void handleStatus() {
     w.set("bssid", sp::Json::string(wifi_manager::bssid().c_str()));
     w.set("mac", sp::Json::string(wifi_manager::mac().c_str()));
     j.set("wifi", w);
+    input_task::Status in = input_task::status();
+    sp::Json input = sp::Json::object();
+    input.set("state", sp::Json::string(in.state));
+    input.set("error", sp::Json::string(in.error));
+    input.set("title", sp::Json::string(in.title));
+    input.set("station", sp::Json::string(in.station));
+    input.set("format", sp::Json::string(in.format));
+    input.set("bytes", sp::Json::integer((int64_t)in.bytes));
+    input.set("reconnects", sp::Json::integer(in.reconnects));
+    input.set("bufferMs", sp::Json::integer(stream::bufferedMs()));
+    input.set("streaming", sp::Json::boolean(stream::running()));
+    input.set("chunks", sp::Json::integer((int64_t)stream::chunksSent()));
+    input.set("stalls", sp::Json::integer(stream::stalls()));
+    j.set("input", input);
+    sp::Json list = sp::Json::array();
+    for (const players::Entry& e : players::list()) {
+        sp::Json p = sp::Json::object();
+        p.set("id", sp::Json::string(e.id));
+        p.set("name", sp::Json::string(e.name));
+        p.set("address", sp::Json::string(e.address));
+        p.set("found", sp::Json::boolean(e.found));
+        p.set("selected", sp::Json::boolean(e.selected));
+        if (e.hasLink) {
+            p.set("state", sp::Json::string(e.link.state));
+            p.set("error", sp::Json::string(e.link.error));
+            p.set("streaming", sp::Json::boolean(e.link.streaming));
+            p.set("volume", sp::Json::integer(e.link.volume));
+            p.set("chunks", sp::Json::integer(e.link.chunks));
+            p.set("late", sp::Json::integer(e.link.late));
+            p.set("dropped", sp::Json::integer(e.link.dropped));
+            p.set("refused", sp::Json::integer(e.link.refused));
+        }
+        list.push(p);
+    }
+    j.set("players", list);
     sp::Json log = sp::Json::array();
     for (const std::string& line : event_log::lines()) log.push(sp::Json::string(line));
     j.set("log", log);
@@ -59,6 +97,32 @@ void handleSettingsPost() {
     mr::Settings now = state::settings();
     j.set("settings", now.toJson(false));
     j.set("needsRestart", sp::Json::boolean(before != now.deviceName));
+    players::applySettings();  // the chosen players may have changed
+    sendJson(200, j);
+}
+
+void handlePlay() {
+    if (!authorized()) return;
+    if (state::settings().inputUrl.empty()) return sendError(400, "set the address of the stream first");
+    input_task::play();
+    sp::Json j = sp::Json::object();
+    j.set("ok", sp::Json::boolean(true));
+    sendJson(200, j);
+}
+
+void handleStop() {
+    if (!authorized()) return;
+    input_task::stop();
+    sp::Json j = sp::Json::object();
+    j.set("ok", sp::Json::boolean(true));
+    sendJson(200, j);
+}
+
+void handleScan() {
+    if (!authorized()) return;
+    players::rescan();
+    sp::Json j = sp::Json::object();
+    j.set("ok", sp::Json::boolean(true));
     sendJson(200, j);
 }
 
@@ -69,6 +133,9 @@ void begin() {
     server().on("/api/status", HTTP_GET, handleStatus);
     server().on("/api/settings", HTTP_GET, handleSettingsGet);
     server().on("/api/settings", HTTP_POST, handleSettingsPost);
+    server().on("/api/play", HTTP_POST, handlePlay);
+    server().on("/api/stop", HTTP_POST, handleStop);
+    server().on("/api/players/scan", HTTP_POST, handleScan);
     web_core::start();
 }
 

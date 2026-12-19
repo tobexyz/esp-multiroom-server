@@ -34,6 +34,19 @@ bool Settings::apply(const sp::Json& patch, std::string* error) {
         }
         next.inputUrl = v->asString();
     }
+    if ((v = patch.get("players")) != nullptr) {
+        if (!v->isArray() || v->size() > 8) return fail("players must be a list of at most 8 names");
+        std::vector<std::string> list;
+        for (size_t i = 0; i < v->size(); i++) {
+            const sp::Json& item = v->at(i);
+            if (!item.isString() || item.asString().empty() || item.asString().size() > 63) return fail("a player name must have 1 to 63 characters");
+            for (const std::string& other : list) {
+                if (other == item.asString()) return fail("a player is named twice");
+            }
+            list.push_back(item.asString());
+        }
+        next.players = list;
+    }
     if ((v = patch.get("localOutput")) != nullptr) {
         if (!v->isBool()) return fail("localOutput must be true or false");
         next.localOutput = v->asBool();
@@ -64,6 +77,9 @@ sp::Json Settings::toJson(bool secrets) const {
     if (secrets) j.set("webPassword", sp::Json::string(webPassword));
     else j.set("hasPassword", sp::Json::boolean(!webPassword.empty()));
     j.set("inputUrl", sp::Json::string(inputUrl));
+    sp::Json list = sp::Json::array();
+    for (const std::string& id : players) list.push(sp::Json::string(id));
+    j.set("players", list);
     j.set("localOutput", sp::Json::boolean(localOutput));
     j.set("output", sp::Json::string(output));
     j.set("volume", sp::Json::integer(volume));

@@ -16,9 +16,15 @@ public:
         size_t length;
     };
 
-    ChunkQueue(size_t slots, size_t slotBytes) : slots_(slots), slotBytes_(slotBytes), head_(0), count_(0), dropped_(0) {
+    /// @param storage {@code slots * slotBytes} bytes that outlive the queue (on the device in PSRAM); null: the queue has its own
+    ChunkQueue(size_t slots, size_t slotBytes, uint8_t* storage = nullptr) : slots_(slots), slotBytes_(slotBytes), head_(0), count_(0), dropped_(0) {
         if (slots_ > 0 && slotBytes_ > 0) {
-            data_.assign(slots_ * slotBytes_, 0);
+            if (storage != nullptr) {
+                data_ = storage;
+            } else {
+                own_.assign(slots_ * slotBytes_, 0);
+                data_ = own_.data();
+            }
             meta_.assign(slots_, Meta());
         } else {
             slots_ = 0;
@@ -41,7 +47,7 @@ public:
             dropped = 1;
         }
         size_t slot = (head_ + count_) % slots_;
-        memcpy(&data_[slot * slotBytes_], data, length);
+        memcpy(data_ + slot * slotBytes_, data, length);
         meta_[slot].timestamp = timestamp;
         meta_[slot].length = length;
         count_++;
@@ -53,7 +59,7 @@ public:
         if (count_ == 0) return nullptr;
         item_.timestamp = meta_[head_].timestamp;
         item_.length = meta_[head_].length;
-        item_.data = &data_[head_ * slotBytes_];
+        item_.data = data_ + head_ * slotBytes_;
         return &item_;
     }
     void pop() {
@@ -77,7 +83,8 @@ private:
     };
     size_t slots_, slotBytes_, head_, count_;
     uint64_t dropped_;
-    std::vector<uint8_t> data_;
+    uint8_t* data_ = nullptr;
+    std::vector<uint8_t> own_;
     std::vector<Meta> meta_;
     Item item_;
 };

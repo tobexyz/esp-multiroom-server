@@ -73,3 +73,24 @@ TEST(settings_json_keeps_the_password_secret) {
     CHECK(open.find("secret") == std::string::npos);
     CHECK(open.find("\"hasPassword\":true") != std::string::npos);
 }
+
+TEST(settings_players_are_a_list_of_ids) {
+    mr::Settings s;
+    CHECK(s.players.empty());
+    sp::Json a, b, c, d, e;
+    sp::Json::parse("{\"players\":[\"kitchen\",\"living-room\"]}", a);
+    sp::Json::parse("{\"players\":[\"a\",\"a\"]}", b);
+    sp::Json::parse("{\"players\":[\"\"]}", c);
+    sp::Json::parse("{\"players\":[1]}", d);
+    sp::Json::parse("{\"players\":[\"1\",\"2\",\"3\",\"4\",\"5\",\"6\",\"7\",\"8\",\"9\"]}", e);
+    std::string err;
+    CHECK(s.apply(a, &err));
+    CHECK_EQ(s.players.size(), (size_t)2);
+    CHECK_EQ(s.players[1], std::string("living-room"));
+    CHECK(!s.apply(b, &err));  // twice
+    CHECK(!s.apply(c, &err));  // empty id
+    CHECK(!s.apply(d, &err));  // not text
+    CHECK(!s.apply(e, &err));  // more than 8
+    CHECK_EQ(s.players.size(), (size_t)2);  // a wrong change leaves the old list
+    CHECK(s.toJson(false).dump().find("\"players\":[\"kitchen\",\"living-room\"]") != std::string::npos);
+}

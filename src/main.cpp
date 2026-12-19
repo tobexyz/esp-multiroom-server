@@ -4,6 +4,9 @@
 #include "audio_out.h"
 #include "board.h"
 #include "event_log.h"
+#include "input_task.h"
+#include "players.h"
+#include "stream.h"
 #include "kit_config.h"
 #include "state.h"
 #include "web_server.h"
@@ -25,7 +28,7 @@ void configureKit() {
     hooks.deviceName = [] { return state::settings().deviceName; };
     hooks.webPassword = [] { return state::settings().webPassword; };
     hooks.resetSettings = [] { state::resetSettings(); };
-    hooks.busy = [] { return false; };  // no stream yet
+    hooks.busy = [] { return input_task::active(); };  // while it plays the Wi-Fi does not move to another access point
     kit::begin(config, hooks);
 }
 
@@ -39,6 +42,10 @@ void setup() {
     configureKit();  // first: the store needs its namespace
     event_log::begin();
     state::init();
+    stream::begin();
+    input_task::begin();
+    players::begin();
+    players::applySettings();
     wifi_manager::begin();
     web_server::begin();
 }

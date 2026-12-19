@@ -1,0 +1,155 @@
+#include "players.h"
+
+#include <ESPmDNS.h>
+#include <WiFi.h>
+
+#include <map>
+
+#include "event_log.h"
+#include "kit_guard.h"
+#include "state.h"
+#include "stream.h"
+
+namespace players {
+
+namespace {
+
+struct Known {
+    std::string name;
+    IPAddress ip;
+    uint16_t port = 8928;
+    std::string path = "/sendspin";
+    uint32_t seen = 0;
+};
+
+SemaphoreHandle_t gMutex = nullptr;
+std::map<std::string, Known> gKnown;
+std::map<std::string, PlayerLink*> gLinks;
+volatile bool gRescan = false;
+const size_t kMaxLinks = 8;
+
+std::string idOf(const String& host, const IPAddress& ip) {
+    std::string id = host.c_str();
+    for (char& c : id) c = (char)tolower((unsigned char)c);
+    return id.empty() ? std::string(ip.toString().c_str()) : id;
+}
+
+void search() {
+    if (WiFi.status() != WL_CONNECTED) return;
+    int n = MDNS.queryService("sendspin", "tcp");
+    if (n <= 0) return;
+    for (int i = 0; i < n && i < 32; i++) {
+        IPAddress ip = MDNS.IP(i);
+        if (ip == WiFi.localIP() || ip == IPAddress((uint32_t)0)) continue;  // not this device
+        std::string id = idOf(MDNS.hostname(i), ip);
+        Known k;
+        k.ip = ip;
+        k.port = MDNS.port(i);
+        String name = MDNS.txt(i, "name");
+        String path = MDNS.txt(i, "path");
+        k.name = name.length() ? name.c_str() : id;
+        if (path.length()) k.path = path.c_str();
+        k.seen = millis();
+        kit::Guard g(gMutex);
+        bool isNew = gKnown.find(id) == gKnown.end();
+        gKnown[id] = k;
+        if (isNew) event_log::add("player found: %s (%s)", k.name.c_str(), ip.toString().c_str());
+        auto link = gLinks.find(id);
+        if (link != gLinks.end()) link->second->setAddress(k.ip, k.port, k.path, k.name);
+    }
+}
+
+void task(void*) {
+    uint32_t last = 0;
+    for (;;) {
+        if (gRescan || millis() - last > 10000 || last == 0) {
+            gRescan = false;
+            last = millis();
+            search();
+        }
+        vTaskDelay(pdMS_TO_TICKS(200));
+    }
+}
+
+}  // namespace
+
+void begin() {
+    if (gMutex != nullptr) return;
+    gMutex = xSemaphoreCreateMutex();
+    xTaskCreate(task, "players", 6144, nullptr, 2, nullptr);
+}
+
+void rescan() { gRescan = true; }
+
+void applySettings() {
+    if (gMutex == nullptr) return;
+    std::vector<std::string> chosen = state::settings().players;
+    kit::Guard g(gMutex);
+    for (auto& entry : gLinks) {
+        bool in = false;
+        for (const std::string& id : chosen) in = in || id == entry.first;
+        if (!in && entry.second->enabled()) {
+            entry.second->setEnabled(false);
+            event_log::add("%s left the group", entry.first.c_str());
+        }
+    }
+    for (const std::string& id : chosen) {
+        PlayerLink* link;
+        auto found = gLinks.find(id);
+        if (found == gLinks.end()) {
+            if (gLinks.size() >= kMaxLinks) continue;
+            link = new PlayerLink(id);
+            gLinks[id] = link;
+            link->begin();
+            stream::addMember(link);
+        } else {
+            link = found->second;
+        }
+        auto k = gKnown.find(id);
+        if (k != gKnown.end()) link->setAddress(k->second.ip, k->second.port, k->second.path, k->second.name);
+        if (!link->enabled()) {
+            link->setEnabled(true);
+            event_log::add("%s joined the group", id.c_str());
+            sp::PcmFormat format;
+            if (stream::currentFormat(format)) link->joinStream(format);  // a stream runs: the player takes part at once
+        }
+    }
+}
+
+std::vector<Entry> list() {
+    std::vector<Entry> out;
+    if (gMutex == nullptr) return out;
+    std::vector<std::string> chosen = state::settings().players;
+    kit::Guard g(gMutex);
+    std::map<std::string, bool> seen;
+    auto fill = [&](const std::string& id) {
+        Entry e;
+        e.id = id;
+        auto k = gKnown.find(id);
+        if (k != gKnown.end()) {
+            e.found = true;
+            e.name = k->second.name;
+            e.address = std::string(k->second.ip.toString().c_str()) + ":" + std::to_string(k->second.port);
+        } else {
+            e.name = id;
+        }
+        for (const std::string& c : chosen) e.selected = e.selected || c == id;
+        auto l = gLinks.find(id);
+        if (l != gLinks.end()) {
+            e.hasLink = true;
+            e.link = l->second->status();
+            if (!e.link.name.empty()) e.name = e.link.name;
+        }
+        out.push_back(e);
+    };
+    for (const auto& k : gKnown) {
+        seen[k.first] = true;
+        fill(k.first);
+    }
+    for (const std::string& id : chosen) {
+        if (!seen.count(id)) fill(id);
+    }
+    return out;
+}
+
+}  // namespace players
