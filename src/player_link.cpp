@@ -5,6 +5,7 @@
 #include <esp_system.h>
 #include <esp_timer.h>
 
+#include "clients.h"
 #include "event_log.h"
 #include "kit_guard.h"
 #include "server_session.h"
@@ -18,7 +19,8 @@ namespace {
 const size_t kQueueSlots = 24;      // chunks of 20 ms: about half a second
 const size_t kSlotBytes = 3840;     // 20 ms of 48 kHz stereo 16 bit
 
-struct Listener : sp::ServerSessionListener {
+struct Listener : clients::Listener {
+    explicit Listener(const std::string& source) : clients::Listener(source) {}
     bool ready = false;
     std::string closed;
     void onReady() override { ready = true; }
@@ -182,9 +184,13 @@ bool PlayerLink::serve(WiFiClient& client) {
     sp::ServerSessionConfig cfg;
     cfg.name = state::settings().deviceName;
     store::loadIdentity(cfg.staticPrivate, cfg.staticPublic);
+    clients::Provider provider(id_);  // the credentials: the pairing record, a token, the approval (a selected player is approved)
+    cfg.credentials = &provider;
     sp::ServerSession session(cfg, hooks);
-    Listener listener;
+    Listener listener("player " + id_);
+    listener.attach(&session);
     session.setListener(&listener);
+    clients::Live live("player " + id_);
     sp::WsReader reader(1 << 16, false);  // the frames of the player are not masked
     session.start();
     if (!rest.empty()) reader.feed((const uint8_t*)rest.data(), rest.size());
@@ -214,6 +220,7 @@ bool PlayerLink::serve(WiFiClient& client) {
             if (session.closed()) ended = true;
         }
         session.tick();
+        live.apply(session);  // the operator's commands: approve, pair with a token, unpair
         if (session.closed()) ended = true;
 
         if (session.active()) {
@@ -307,7 +314,12 @@ bool PlayerLink::serve(WiFiClient& client) {
                     if (c == "mute") status_.supportsMute = true;
                 }
             }
-            if (session.active()) status_.state = session.streaming() ? "streaming" : "ready";
+            if (session.active()) {
+                status_.state = session.streaming() ? "streaming" : "ready";
+            } else if (session.phase() == sp::ServerSession::Held) {
+                status_.state = session.hold() == sp::Hold::ApprovalRequired ? "waiting for your approval" : "waiting for pairing";
+            }
+            live.update(session);
         }
         delay(2);
     }

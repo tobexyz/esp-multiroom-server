@@ -7,7 +7,7 @@
 
 #include "web_page.h"
 
-static const char kServerNav[] PROGMEM = R"HTML(<button data-t="status" class="on">Status</button><button data-t="stream">Stream</button><button data-t="audio">Audio</button>)HTML";
+static const char kServerNav[] PROGMEM = R"HTML(<button data-t="status" class="on">Status</button><button data-t="stream">Stream</button><button data-t="audio">Audio</button><button data-t="pairing">Pairing</button>)HTML";
 
 static const char kServerSections[] PROGMEM = R"HTML(<section id="status" class="on">
  <div class="card"><h2>Input</h2><div id="inp"></div></div>
@@ -29,6 +29,18 @@ static const char kServerSections[] PROGMEM = R"HTML(<section id="status" class=
   <div class="row"><button class="b alt" id="rescan">Search again</button></div>
   <div class="msg" id="pmsg"></div>
   <small>Tick the players that play together. They are found when they announce themselves on the network (Sendspin players).</small></div>
+</section>
+<section id="pairing">
+ <div class="card"><h2>Clients</h2><div id="cl"></div>
+  <small>The players and controllers that are connected to this server. A client that does not take unpaired servers (YAACC does not, by default) waits here: enter its token below. A client that
+  takes unpaired servers but is not yours yet waits for your approval.</small></div>
+ <div class="card"><h2>Pair with a token</h2>
+  <div class="row"><label for="ptoken">Token</label><input id="ptoken" type="text" maxlength="160" placeholder="SP:0..." autocapitalize="off" autocomplete="off"></div>
+  <div class="row"><label></label><button class="b" id="ptok">Pair</button></div>
+  <div class="msg" id="ptmsg"></div>
+  <small>The token of a speaker or a visualizer is on its web page (System tab, Pairing card); that of YAACC is in its Sendspin settings. It identifies the device, so it can be entered before or after the device connects.
+  Pairing makes both sides keep a shared secret: nobody else can pretend to be this server or this device.</small></div>
+ <div class="card"><h2>Paired</h2><div id="recs"></div></div>
 </section>
 <section id="audio">
  <div class="card"><h2>Speaker of this device</h2>
@@ -72,6 +84,16 @@ $('rescan').onclick=async()=>{await jpost('/api/players/scan');msg('pmsg','Searc
 async function chose(){const all=[...document.querySelectorAll('#plist input')].filter(c=>c.checked).map(c=>c.dataset.id);const ids=all.filter(i=>i!=='local');const r=await jpost('/api/settings',{players:ids,localOutput:all.includes('local')});msg('pmsg',r.ok?'Saved':(r.data.error||'Not saved'),r.ok?'ok':'err')}
 function renderPlayers(list){const key=JSON.stringify(list.map(p=>[p.id,p.name,p.selected,p.found]));if(key===plist)return;plist=key;const box=$('plist');box.innerHTML='';if(!list.length){box.innerHTML='<div class="msg">No player found yet.</div>';return}
  list.forEach(p=>{const d=document.createElement('div');d.className='row';const c=document.createElement('input');c.type='checkbox';c.checked=p.selected;c.dataset.id=p.id;c.onchange=chose;const l=document.createElement('label');l.style.flex='1';l.style.color='inherit';l.textContent=' '+p.name+(p.found?'':(p.local?' (not ready)':' (not found)'));l.prepend(c);d.appendChild(l);box.appendChild(d)})}
+const HOLD={pairing_required:'does not take unpaired servers: pair it with its token',approval_required:'waits for your approval',credential_mismatch:'has lost its pairing: pair it again with its token',pairing_failed:'pairing did not finish: try again'};
+function pairBtn(label,fn,cls){const b=document.createElement('button');b.className='b '+(cls||'alt');b.textContent=label;b.onclick=fn;return b}
+async function pairing(){try{const r=await jget('/api/pairing');const box=$('cl');box.innerHTML='';
+ if(!r.clients.length)box.innerHTML='<div class="msg">No client is connected.</div>';
+ r.clients.forEach(c=>{const d=document.createElement('div');d.className='k';const t=document.createElement('span');t.textContent=(c.name||'(connecting)')+(c.id?' ('+c.id.slice(0,8)+')':'')+', '+c.source+': '+(c.state==='active'?(c.paired?'paired, in use':'unpaired, in use'):c.state==='held'?(HOLD[c.hold]||'waiting'):c.state);d.appendChild(t);
+  if(c.state==='held'&&c.hold==='approval_required')d.appendChild(pairBtn('Approve',async()=>{await jpost('/api/pairing/approve',{id:c.id});pairing()}));
+  if(c.paired)d.appendChild(pairBtn('Unpair',async()=>{if(confirm('Unpair this client?')){await jpost('/api/pairing/unpair',{id:c.id});pairing()}}));box.appendChild(d)});
+ const rb=$('recs');rb.innerHTML='';if(!r.records.length)rb.innerHTML='<div class="msg">Not paired with any client.</div>';
+ r.records.forEach(x=>{const d=document.createElement('div');d.className='k';const t=document.createElement('span');t.textContent=(x.name||'Client')+' ('+x.id.slice(0,8)+')';d.appendChild(t);d.appendChild(pairBtn('Unpair',async()=>{if(confirm('Remove this pairing?')){await jpost('/api/pairing/unpair',{id:x.id});pairing()}}));rb.appendChild(d)})}catch(e){}}
+$('ptok').onclick=async()=>{const t=$('ptoken').value.trim();if(!t){msg('ptmsg','Enter the token','err');return}const r=await jpost('/api/pairing/token',{token:t});msg('ptmsg',r.ok?'Token accepted. A client that is connected pairs now; others pair when they connect.':(r.data.error||'Not a token'),r.ok?'ok':'err');if(r.ok){$('ptoken').value='';pairing()}};
 function kv2(id,rows){if(!rows.length){$(id).innerHTML='<div class="msg">-</div>';return}kv(id,rows)}
 async function status(){try{const s=await jget('/api/status');const i=s.input;
  $('dot').className='dot'+(i.streaming?' ok':'');$('connText').textContent=i.streaming?'streaming':i.state;
@@ -82,7 +104,7 @@ async function status(){try{const s=await jget('/api/status');const i=s.input;
  kv('dev',[['Name',s.name],['Firmware',s.fw],['Network',s.wifi.ssid?s.wifi.ssid+' ('+s.wifi.rssi+' dBm)':(s.wifi.ap?'setup network '+s.wifi.ap:'-')],['Access point',s.wifi.bssid||'-'],['Address',s.wifi.ip],['Host name',s.wifi.host+'.local'],['Free memory',s.heap+' bytes'],['Free PSRAM',s.psram+' bytes'],['Controllers',s.controllers+' connected'],['Uptime',Math.floor(s.uptime/60)+' min']]);
  $('log').textContent=(s.log||[]).slice().reverse().join('\n');
  $('wnow').textContent=s.wifi.ssid?'Connected to '+s.wifi.ssid:(s.wifi.ap?'Not connected. Setup network: '+s.wifi.ap:'Not connected');$('hostline').textContent=s.wifi.host+'.local'}catch(e){$('connText').textContent='no answer'}}
-jget('/api/settings').then(fill);status();setInterval(status,2000);
+jget('/api/settings').then(fill);status();pairing();setInterval(status,2000);setInterval(pairing,3000);
 )HTML";
 
 static const kit::PageParts kServerPage = {"ESP Multiroom Server", kServerNav, kServerSections, kServerDeviceCard, kServerScript};

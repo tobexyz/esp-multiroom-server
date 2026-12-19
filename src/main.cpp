@@ -5,6 +5,7 @@
 #include "audio_out.h"
 #include "controller_server.h"
 #include "board.h"
+#include "clients.h"
 #include "event_log.h"
 #include "input_task.h"
 #include "local_output.h"
@@ -18,7 +19,7 @@
 namespace {
 
 // What the server tells esp-device-kit: its names, its settings and the parts of Wi-Fi that are its own.
-const char* const kResetKeys[] = {"settings", nullptr};
+const char* const kResetKeys[] = {"settings", "srvrec", "srvappr", "srvpin", nullptr};  // the settings and the pairings of the clients
 
 void configureKit() {
     kit::Config config;
@@ -54,6 +55,7 @@ void setup() {
     configureKit();  // first: the store needs its namespace
     event_log::begin();
     state::init();
+    clients::begin();
     stream::begin();
     local_output::begin();  // the DAC of the board: a member of the group
     input_task::begin();

@@ -3,6 +3,7 @@
 #include <WiFi.h>
 #include <atomic>
 
+#include "clients.h"
 #include "event_log.h"
 #include "group.h"
 #include "hash.h"
@@ -21,7 +22,8 @@ WiFiServer gServer(kPort);
 std::atomic<int> gConnected{0};
 const int kMaxControllers = 2;
 
-struct Listener : sp::ServerSessionListener {
+struct Listener : clients::Listener {
+    Listener() : clients::Listener("controller") {}
     void onControllerCommand(const sp::ControllerCommand& c) override { group::handleCommand(c); }
 };
 
@@ -59,16 +61,20 @@ void serve(WiFiClient* heapClient) {
     cfg.serveController = true;
     cfg.groupId = groupId(cfg.staticPublic);
     cfg.groupName = settings.deviceName;
+    clients::Provider provider("");  // a controller is never approved by a name: the operator pairs it or approves it
+    cfg.credentials = &provider;
     sp::ServerSession session(cfg, hooks);
     Listener listener;
+    listener.attach(&session);
     session.setListener(&listener);
+    clients::Live live("controller");
     session.setControllerState(group::controllerState());
     session.setGroup(group::playing(), settings.deviceName);
     sp::WsReader reader(1 << 14, true);  // the frames of a client are masked
     session.start();
     if (!rest.empty()) reader.feed((const uint8_t*)rest.data(), rest.size());
     bool ended = false;
-    uint32_t lastState = 0;
+    uint32_t lastState = 0, lastPublish = 0, heldSince = 0;
     while (!ended && client.connected() && !hooks.failed() && state::settings().controller) {
         int avail = client.available();
         if (avail > 0) {
@@ -86,7 +92,19 @@ void serve(WiFiClient* heapClient) {
             if (session.closed()) ended = true;
         }
         session.tick();
+        live.apply(session);
         if (session.closed()) ended = true;
+        if (millis() - lastPublish > 500) {
+            lastPublish = millis();
+            live.update(session);
+        }
+        // a client that waits for pairing or approval keeps one of the places; not for ever
+        if (session.phase() == sp::ServerSession::Held) {
+            if (heldSince == 0) heldSince = millis() | 1;
+            else if (millis() - heldSince > 600000) ended = true;
+        } else {
+            heldSince = 0;
+        }
         if (session.active() && millis() - lastState > 300) {
             lastState = millis();
             session.setControllerState(group::controllerState());  // sent only when it changed

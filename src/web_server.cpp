@@ -2,6 +2,7 @@
 
 #include <esp_system.h>
 
+#include "clients.h"
 #include "controller_server.h"
 #include "event_log.h"
 #include "input_task.h"
@@ -171,6 +172,64 @@ void handleStop() {
     sendJson(200, j);
 }
 
+void handlePairingList() {
+    if (!authorized()) return;
+    sp::Json j = sp::Json::object();
+    sp::Json list = sp::Json::array();
+    for (const clients::Info& i : clients::live()) {
+        sp::Json o = sp::Json::object();
+        o.set("source", sp::Json::string(i.source));
+        o.set("id", sp::Json::string(i.clientId));
+        o.set("name", sp::Json::string(i.name));
+        o.set("product", sp::Json::string(i.product));
+        o.set("state", sp::Json::string(i.state));
+        o.set("hold", sp::Json::string(i.hold));
+        o.set("paired", sp::Json::boolean(i.paired));
+        o.set("token", sp::Json::boolean(i.tokenKnown));
+        list.push(o);
+    }
+    j.set("clients", list);
+    sp::Json recs = sp::Json::array();
+    for (const clients::Record& r : clients::records()) {
+        sp::Json o = sp::Json::object();
+        o.set("id", sp::Json::string(r.id));
+        o.set("name", sp::Json::string(r.name));
+        recs.push(o);
+    }
+    j.set("records", recs);
+    sendJson(200, j);
+}
+
+void handlePairingToken() {
+    if (!authorized()) return;
+    sp::Json body;
+    if (!readBody(body) || !body.isObject()) return sendError(400, "the body is not a JSON object");
+    const sp::Json* t = body.get("token");
+    if (t == nullptr || !t->isString()) return sendError(400, "no token");
+    std::string clientId, error;
+    if (!clients::setToken(t->asString(), clientId, error)) return sendError(400, error.c_str());
+    sp::Json j = sp::Json::object();
+    j.set("ok", sp::Json::boolean(true));
+    j.set("id", sp::Json::string(clientId));
+    sendJson(200, j);
+}
+
+void handlePairingClient(bool unpair) {
+    if (!authorized()) return;
+    sp::Json body;
+    if (!readBody(body) || !body.isObject()) return sendError(400, "the body is not a JSON object");
+    const sp::Json* id = body.get("id");
+    if (id == nullptr || !id->isString() || id->asString().size() != 43) return sendError(400, "no client");
+    if (unpair) clients::unpair(id->asString());
+    else clients::approve(id->asString());
+    sp::Json j = sp::Json::object();
+    j.set("ok", sp::Json::boolean(true));
+    sendJson(200, j);
+}
+
+void handlePairingApprove() { handlePairingClient(false); }
+void handlePairingUnpair() { handlePairingClient(true); }
+
 void handleScan() {
     if (!authorized()) return;
     players::rescan();
@@ -190,6 +249,10 @@ void begin() {
     server().on("/api/play", HTTP_POST, handlePlay);
     server().on("/api/stop", HTTP_POST, handleStop);
     server().on("/api/players/scan", HTTP_POST, handleScan);
+    server().on("/api/pairing", HTTP_GET, handlePairingList);
+    server().on("/api/pairing/token", HTTP_POST, handlePairingToken);
+    server().on("/api/pairing/approve", HTTP_POST, handlePairingApprove);
+    server().on("/api/pairing/unpair", HTTP_POST, handlePairingUnpair);
     web_core::start();
 }
 
