@@ -22,6 +22,10 @@ bool Settings::apply(const sp::Json& patch, std::string* error) {
         if (!v->isString() || v->asString().size() > 64) return fail("the password must have at most 64 characters");
         next.webPassword = v->asString();
     }
+    if ((v = patch.get("dlna")) != nullptr) {
+        if (!v->isBool()) return fail("dlna must be true or false");
+        next.dlna = v->asBool();
+    }
     if ((v = patch.get("controller")) != nullptr) {
         if (!v->isBool()) return fail("controller must be true or false");
         next.controller = v->asBool();
@@ -85,6 +89,7 @@ sp::Json Settings::toJson(bool secrets) const {
     if (secrets) j.set("webPassword", sp::Json::string(webPassword));
     else j.set("hasPassword", sp::Json::boolean(!webPassword.empty()));
     j.set("controller", sp::Json::boolean(controller));
+    j.set("dlna", sp::Json::boolean(dlna));
     j.set("httpsInsecure", sp::Json::boolean(httpsInsecure));
     j.set("inputUrl", sp::Json::string(inputUrl));
     sp::Json list = sp::Json::array();

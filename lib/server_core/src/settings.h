@@ -15,6 +15,9 @@ struct Settings {
     // the Sendspin controllers (YAACC, Music Assistant style clients) may connect and control play, stop and the volume
     bool controller = true;
 
+    // the DLNA/UPnP renderer: control points (YAACC, BubbleUPnP, ...) can play an address on the group. UPnP has no authentication, hence a switch
+    bool dlna = true;
+
     // the input
     bool httpsInsecure = false;  // https: do not check the certificate of the server (self-signed, a root the device does not know)
     std::string inputUrl;  // an http:// address; empty: no input

@@ -120,3 +120,17 @@ TEST(settings_https_certificates_are_checked_unless_the_user_says_otherwise) {
     CHECK(!s.apply(bad, &err));
     CHECK(s.toJson(false).dump().find("\"httpsInsecure\":true") != std::string::npos);
 }
+
+TEST(settings_dlna_renderer_is_on_by_default_and_can_be_switched) {
+    mr::Settings s;
+    CHECK(s.dlna);
+    sp::Json off, bad;
+    sp::Json::parse("{\"dlna\":false}", off);
+    sp::Json::parse("{\"dlna\":1}", bad);
+    std::string err;
+    CHECK(!s.apply(bad, &err));
+    CHECK(s.dlna);
+    CHECK(s.apply(off, &err));
+    CHECK(!s.dlna);
+    CHECK(s.toJson(false).dump().find("\"dlna\":false") != std::string::npos);
+}

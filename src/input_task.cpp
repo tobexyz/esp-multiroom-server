@@ -17,6 +17,11 @@ namespace {
 SemaphoreHandle_t gMutex = nullptr;
 volatile bool gWanted = false;
 volatile uint32_t gGeneration = 0;  // grows with every play(): the task starts again
+volatile bool gPaused = false;
+volatile uint32_t gFinished = 0;
+volatile uint64_t gFrames = 0;      // sample frames of the track that went into the ring
+volatile int gRate = 0;
+std::string gOverrideUrl, gOverrideTitle;  // a control point's address (guarded by gMutex)
 Status gStatus;
 
 void publish(const char* state, const std::string& error = std::string()) {
@@ -77,10 +82,12 @@ Outcome playOnce(const mr::Url& url, uint32_t generation, std::string& redirectT
             gStatus.station = pipeline.stationName();
             event_log::add("input: %s", text);
         }
-        while (n > 0 && stillWanted(generation)) {
+        gRate = pipeline.format().sampleRate;
+        while (n > 0 && stillWanted(generation) && !gPaused) {
             size_t written = stream::ring().write(p, n);  // the network waits when the players have not yet taken the audio
             p += written;
             n -= written;
+            gFrames += written / 4;
             if (n > 0) vTaskDelay(pdMS_TO_TICKS(10));
         }
     });
@@ -88,7 +95,22 @@ Outcome playOnce(const mr::Url& url, uint32_t generation, std::string& redirectT
     uint8_t buffer[2048];
     uint32_t lastData = millis();
     bool playing = false;
+    bool pausedHere = false;
     while (stillWanted(generation)) {
+        if (gPaused) {  // not read: the connection stays open and the server waits; the players were told that the stream ended
+            if (!pausedHere) {
+                pausedHere = true;
+                stream::stop();
+                publish("paused");
+            }
+            lastData = millis();
+            vTaskDelay(pdMS_TO_TICKS(50));
+            continue;
+        }
+        if (pausedHere) {
+            pausedHere = false;
+            publish("playing");
+        }
         int available = client->available();
         if (available > 0) {
             int n = client->read(buffer, available < (int)sizeof(buffer) ? available : (int)sizeof(buffer));
@@ -130,6 +152,7 @@ Outcome playOnce(const mr::Url& url, uint32_t generation, std::string& redirectT
             vTaskDelay(pdMS_TO_TICKS(5));
         }
     }
+    if (stillWanted(generation) && pipeline.ok()) pipeline.finish();  // the last FLAC frame
     client->stop();
     if (!stillWanted(generation)) return Stopped;
     if (pipeline.headReady() && pipeline.isPlaylist()) {
@@ -171,16 +194,27 @@ void task(void*) {
             gStatus.format.clear();
             gStatus.bytes = 0;
             gStatus.reconnects = 0;
+            gStatus.title = gOverrideTitle;  // the title the control point gave; the stream's own title replaces it
         }
+        gFrames = 0;
+        gRate = 0;
+        std::string address;
+        {
+            kit::Guard g(gMutex);
+            address = gOverrideUrl.empty() ? state::settings().inputUrl : gOverrideUrl;
+        }
+        bool fromControlPoint = !gOverrideUrl.empty();
+        int failures = 0;
         mr::Url url;
         std::string why;
-        if (!url.parse(state::settings().inputUrl, &why)) {
+        if (!url.parse(address, &why)) {
             publish("error", why);
             gWanted = false;
             continue;
         }
         int redirects = 0;
         int backoff = 1;
+        bool finishedAfter = false;
         while (stillWanted(generation)) {
             std::string redirectTo;
             Outcome o = playOnce(url, generation, redirectTo);
@@ -198,6 +232,7 @@ void task(void*) {
             }
             if (o == Ended) {
                 publish("ended");
+                finishedAfter = true;
                 // the rest of the audio plays out, then the stream ends
                 uint32_t waited = 0;
                 while (stillWanted(generation) && stream::ring().size() > 0 && waited < 60000) {
@@ -211,6 +246,16 @@ void task(void*) {
                     kit::Guard g(gMutex);
                     gStatus.reconnects++;
                 }
+                if (fromControlPoint && ++failures > 3) {  // a track that a control point chose: no endless retries
+                    std::string last;
+                    {
+                        kit::Guard g(gMutex);
+                        last = gStatus.error;
+                    }
+                    publish("error", last.empty() ? "the track cannot be read" : last);
+                    gWanted = false;
+                    break;
+                }
                 for (int i = 0; i < backoff * 10 && stillWanted(generation); i++) vTaskDelay(pdMS_TO_TICKS(100));
                 backoff = backoff < 15 ? backoff * 2 : 15;
                 continue;
@@ -223,6 +268,7 @@ void task(void*) {
         } else if (gWanted) {
             stream::stop();  // ended
             gWanted = false;
+            if (finishedAfter) gFinished++;
         }
     }
 }
@@ -237,19 +283,64 @@ void begin() {
 }
 
 void play() {
+    {
+        kit::Guard g(gMutex);
+        gOverrideUrl.clear();
+        gOverrideTitle.clear();
+    }
+    gPaused = false;
+    gWanted = true;
+    gGeneration++;
+    publish("connecting");
+}
+
+void playUrl(const std::string& url, const std::string& title) {
+    {
+        kit::Guard g(gMutex);
+        gOverrideUrl = url;
+        gOverrideTitle = title;
+    }
+    gPaused = false;
     gWanted = true;
     gGeneration++;
     publish("connecting");
 }
 
 void stop() {
+    gPaused = false;
     gWanted = false;
     gGeneration++;
 }
 
+void pause() {
+    if (gWanted) gPaused = true;
+}
+
+bool resume() {
+    if (!gWanted || !gPaused) return false;
+    gPaused = false;
+    return true;
+}
+
+int positionSeconds() {
+    int rate = gRate;
+    if (rate <= 0) return 0;
+    int64_t played = (int64_t)(gFrames / (uint64_t)rate) - stream::bufferedMs() / 1000;
+    return played < 0 ? 0 : (int)played;
+}
+
+uint32_t finishedCount() { return gFinished; }
+
+bool urlFromControlPoint() {
+    kit::Guard g(gMutex);
+    return !gOverrideUrl.empty();
+}
+
 Status status() {
     kit::Guard g(gMutex);
-    return gStatus;
+    Status s = gStatus;
+    s.paused = gPaused;
+    return s;
 }
 
 bool active() { return gWanted; }
