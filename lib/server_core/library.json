@@ -1,0 +1,9 @@
+{
+  "name": "server_core",
+  "version": "0.1.0",
+  "description": "The parts of esp-multiroom-server that are plain C++ and tested on a computer: the HTTP and ICY readers, the WAV header, the timeline and the pacer, the queue of chunks of a player, the settings.",
+  "license": "GPL-3.0-or-later",
+  "frameworks": "*",
+  "platforms": "*",
+  "dependencies": [{ "name": "esp-sendspin-core" }]
+}

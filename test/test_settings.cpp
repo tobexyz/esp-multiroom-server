@@ -1,0 +1,75 @@
+#include "check.h"
+#include "settings.h"
+
+TEST(settings_have_the_defaults) {
+    mr::Settings s;
+    CHECK_EQ(s.deviceName, std::string("ESP Multiroom Server"));
+    CHECK(s.webPassword.empty());
+    CHECK(s.inputUrl.empty());
+    CHECK(s.localOutput);
+    CHECK_EQ(s.volume, 40);
+    CHECK_EQ(s.output, std::string("headphone"));
+}
+
+TEST(settings_patch_changes_only_what_it_names) {
+    mr::Settings s;
+    sp::Json patch;
+    sp::Json::parse("{\"volume\":70,\"muted\":true}", patch);
+    std::string err;
+    CHECK(s.apply(patch, &err));
+    CHECK_EQ(s.volume, 70);
+    CHECK(s.muted);
+    CHECK_EQ(s.deviceName, std::string("ESP Multiroom Server"));
+}
+
+TEST(settings_a_wrong_member_changes_nothing) {
+    mr::Settings s;
+    sp::Json patch;
+    sp::Json::parse("{\"volume\":70,\"output\":\"nowhere\"}", patch);
+    std::string err;
+    CHECK(!s.apply(patch, &err));
+    CHECK(!err.empty());
+    CHECK_EQ(s.volume, 40);
+}
+
+TEST(settings_input_url_is_checked) {
+    mr::Settings s;
+    sp::Json ok, https, junk;
+    sp::Json::parse("{\"inputUrl\":\"http://radio.example.com:8000/live.mp3\"}", ok);
+    sp::Json::parse("{\"inputUrl\":\"https://radio.example.com/live.mp3\"}", https);
+    sp::Json::parse("{\"inputUrl\":\"rtsp://x/y\"}", junk);
+    std::string err;
+    CHECK(s.apply(ok, &err));
+    CHECK_EQ(s.inputUrl, std::string("http://radio.example.com:8000/live.mp3"));
+    CHECK(!s.apply(https, &err));
+    CHECK(err.find("https") != std::string::npos);
+    CHECK(!s.apply(junk, &err));
+    sp::Json empty;
+    sp::Json::parse("{\"inputUrl\":\"\"}", empty);
+    CHECK(s.apply(empty, &err));  // no input
+    CHECK(s.inputUrl.empty());
+}
+
+TEST(settings_name_and_password_rules) {
+    mr::Settings s;
+    sp::Json a, b, c;
+    sp::Json::parse("{\"deviceName\":\"\"}", a);
+    sp::Json::parse("{\"deviceName\":\"Kitchen\",\"webPassword\":\"secret\"}", b);
+    sp::Json::parse("{\"webPassword\":\"\"}", c);
+    std::string err;
+    CHECK(!s.apply(a, &err));  // a name is needed
+    CHECK(s.apply(b, &err));
+    CHECK_EQ(s.deviceName, std::string("Kitchen"));
+    CHECK_EQ(s.webPassword, std::string("secret"));
+    CHECK(s.apply(c, &err));
+    CHECK(s.webPassword.empty());
+}
+
+TEST(settings_json_keeps_the_password_secret) {
+    mr::Settings s;
+    s.webPassword = "secret";
+    CHECK(s.toJson(true).dump().find("secret") != std::string::npos);
+    std::string open = s.toJson(false).dump();
+    CHECK(open.find("secret") == std::string::npos);
+    CHECK(open.find("\"hasPassword\":true") != std::string::npos);
+}

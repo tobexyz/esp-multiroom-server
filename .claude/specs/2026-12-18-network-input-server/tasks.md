@@ -22,8 +22,8 @@ Rules: tests first; the pure parts are tested on the computer; the firmware buil
 
 ## Group 2: this repo
 
-- [ ] F1. Skeleton: `platformio.ini`, `CMakeLists.txt`, CI, `lib/server_core`.
-- [ ] F2. Pure parts (tests first): timeline and pacer, chunk queue with the drop-oldest rule, ICY parser, WAV header, HTTP response parser, settings.
+- [x] F1a. Skeleton of the host tests: `CMakeLists.txt` (the core at the commit of `feat/server-role`), CI (host tests), `lib/server_core`. (The firmware skeleton follows.)
+- [x] F2. Pure parts (2026-12-19, tests first, 32 tests): `http` (head parser incl. the Shoutcast status line, chunked decoder, URL with the https refusal), `icy` (metadata demux), `wav` (header, extensible PCM), `timeline` (`Timeline`, `Pacer`: timestamps counted in frames, send-ahead, too-late, restart), `chunk_queue` (ring of equal slots, drop-oldest), `settings`.
 - [ ] F3. Input task (HTTP, ICY, decode WAV/FLAC, reconnect) and the PCM ring.
 - [ ] F4. Player discovery (mDNS browse), `PlayerLink`, the group and the streaming to one player, then two.
 - [ ] F5. The controller role and the announcement `_sendspin-server._tcp`.
