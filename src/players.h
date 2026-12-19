@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "group_volume.h"
 #include "player_link.h"
 
 namespace players {
@@ -26,5 +27,8 @@ struct Entry {
     bool hasLink = false;
 };
 std::vector<Entry> list();
+
+/// The players of the group that are connected, with their volume and mute (for the group volume of a controller) and their links (to send the new values).
+void connectedMembers(std::vector<mr::VolumeMember>& members, std::vector<PlayerLink*>& links);
 
 }  // namespace players

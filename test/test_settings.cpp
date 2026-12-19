@@ -94,3 +94,16 @@ TEST(settings_players_are_a_list_of_ids) {
     CHECK_EQ(s.players.size(), (size_t)2);  // a wrong change leaves the old list
     CHECK(s.toJson(false).dump().find("\"players\":[\"kitchen\",\"living-room\"]") != std::string::npos);
 }
+
+TEST(settings_controller_access_is_on_by_default_and_can_be_switched) {
+    mr::Settings s;
+    CHECK(s.controller);
+    sp::Json off, bad;
+    sp::Json::parse("{\"controller\":false}", off);
+    sp::Json::parse("{\"controller\":\"no\"}", bad);
+    std::string err;
+    CHECK(s.apply(off, &err));
+    CHECK(!s.controller);
+    CHECK(!s.apply(bad, &err));
+    CHECK(s.toJson(false).dump().find("\"controller\":false") != std::string::npos);
+}

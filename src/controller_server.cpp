@@ -1,0 +1,142 @@
+#include "controller_server.h"
+
+#include <WiFi.h>
+#include <atomic>
+
+#include "event_log.h"
+#include "group.h"
+#include "hash.h"
+#include "server_session.h"
+#include "sp_base64.h"
+#include "state.h"
+#include "store.h"
+#include "ws.h"
+#include "ws_hooks.h"
+
+namespace controller_server {
+
+namespace {
+
+WiFiServer gServer(kPort);
+std::atomic<int> gConnected{0};
+const int kMaxControllers = 2;
+
+struct Listener : sp::ServerSessionListener {
+    void onControllerCommand(const sp::ControllerCommand& c) override { group::handleCommand(c); }
+};
+
+/// The id of the group: stable over restarts (the hash of the key of this device), 43 characters of base64url.
+std::string groupId(const uint8_t publicKey[32]) {
+    uint8_t digest[32];
+    sp::sha256(publicKey, 32, digest);
+    return sp::base64UrlEncode(digest, 32);
+}
+
+void serve(WiFiClient* heapClient) {
+    WiFiClient client = *heapClient;
+    delete heapClient;
+    client.setNoDelay(true);
+    client.setTimeout(2);
+    event_log::add("controller from %s", client.remoteIP().toString().c_str());
+    SocketHooks hooks(client, false);  // a server of the WebSocket does not mask its frames
+    std::string request, rest;
+    if (!readHttpHead(client, request, rest)) {
+        event_log::add("controller: no request");
+        client.stop();
+        return;
+    }
+    sp::WsAccept accepted = sp::wsAccept(request, kPath);
+    hooks.writeRaw(accepted.response);
+    if (!accepted.ok) {
+        client.stop();
+        return;
+    }
+    mr::Settings settings = state::settings();
+    sp::ServerSessionConfig cfg;
+    cfg.name = settings.deviceName;
+    store::loadIdentity(cfg.staticPrivate, cfg.staticPublic);
+    cfg.servePlayer = false;
+    cfg.serveController = true;
+    cfg.groupId = groupId(cfg.staticPublic);
+    cfg.groupName = settings.deviceName;
+    sp::ServerSession session(cfg, hooks);
+    Listener listener;
+    session.setListener(&listener);
+    session.setControllerState(group::controllerState());
+    session.setGroup(group::playing(), settings.deviceName);
+    sp::WsReader reader(1 << 14, true);  // the frames of a client are masked
+    session.start();
+    if (!rest.empty()) reader.feed((const uint8_t*)rest.data(), rest.size());
+    bool ended = false;
+    uint32_t lastState = 0;
+    while (!ended && client.connected() && !hooks.failed() && state::settings().controller) {
+        int avail = client.available();
+        if (avail > 0) {
+            uint8_t buf[512];
+            int n = client.read(buf, avail < (int)sizeof(buf) ? avail : (int)sizeof(buf));
+            if (n > 0) reader.feed(buf, (size_t)n);
+        }
+        while (!ended) {
+            sp::WsReader::Event e = reader.next();
+            if (e == sp::WsReader::None) break;
+            if (e == sp::WsReader::Message) session.onMessage(reader.isText(), reader.data().data(), reader.data().size());
+            else if (e == sp::WsReader::Ping) hooks.frame(sp::kOpPong, reader.data().data(), reader.data().size());
+            else if (e == sp::WsReader::Pong) {
+            } else ended = true;
+            if (session.closed()) ended = true;
+        }
+        session.tick();
+        if (session.closed()) ended = true;
+        if (session.active() && millis() - lastState > 300) {
+            lastState = millis();
+            session.setControllerState(group::controllerState());  // sent only when it changed
+            session.setGroup(group::playing(), state::settings().deviceName);
+        }
+        delay(5);
+    }
+    std::string why = session.closed() ? session.closeReason() : "closed";
+    session.onDisconnected();
+    event_log::add("controller ended (%s)", why.c_str());
+    client.stop();
+}
+
+void connection(void* arg) {
+    gConnected++;
+    serve(static_cast<WiFiClient*>(arg));
+    gConnected--;
+    vTaskDelete(nullptr);
+}
+
+void acceptTask(void*) {
+    gServer.begin();
+    gServer.setNoDelay(true);
+    for (;;) {
+        WiFiClient client = gServer.available();
+        if (!client) {
+            delay(20);
+            continue;
+        }
+        if (!state::settings().controller || gConnected >= kMaxControllers) {
+            client.stop();
+            continue;
+        }
+        WiFiClient* copy = new WiFiClient(client);
+        if (xTaskCreate(connection, "controller", 16384, copy, 3, nullptr) != pdPASS) {
+            delete copy;
+            client.stop();
+        }
+    }
+}
+
+}  // namespace
+
+void start() {
+    static bool started = false;
+    if (started) return;
+    started = true;
+    xTaskCreate(acceptTask, "ctl-accept", 4096, nullptr, 3, nullptr);
+}
+
+int connected() { return gConnected; }
+
+}  // namespace controller_server

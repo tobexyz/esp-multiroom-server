@@ -2,6 +2,7 @@
 
 #include <esp_system.h>
 
+#include "controller_server.h"
 #include "event_log.h"
 #include "input_task.h"
 #include "players.h"
@@ -74,6 +75,7 @@ void handleStatus() {
         list.push(p);
     }
     j.set("players", list);
+    j.set("controllers", sp::Json::integer(controller_server::connected()));
     sp::Json log = sp::Json::array();
     for (const std::string& line : event_log::lines()) log.push(sp::Json::string(line));
     j.set("log", log);

@@ -22,6 +22,8 @@ public:
         bool streaming = false;
         int volume = -1;
         int muted = -1;
+        bool supportsVolume = false;
+        bool supportsMute = false;
         uint32_t chunks = 0;
         uint32_t late = 0;      // chunks that were not sent in time
         uint32_t dropped = 0;   // chunks dropped because the player could not keep up
@@ -37,6 +39,9 @@ public:
     void setAddress(const IPAddress& ip, uint16_t port, const std::string& path, const std::string& announcedName);
     /// The player joins a stream that runs: it starts at once and gets the chunks from now on.
     void joinStream(const sp::PcmFormat& format);
+    /// The group volume moved this player: the command goes out in a moment.
+    void requestVolume(int percent);
+    void requestMute(bool muted);
     /// In the group or not; a link that is not enabled disconnects.
     void setEnabled(bool enabled);
     bool enabled() const { return enabled_; }
@@ -69,6 +74,8 @@ private:
     bool streamStart_ = false; // a start to tell the player
     bool cmdClear_ = false;
     bool cmdEnd_ = false;
+    int pendingVolume_ = -1;
+    int pendingMute_ = -1;
     sp::PcmFormat format_;
     Status status_;
 };

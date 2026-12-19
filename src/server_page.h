@@ -31,6 +31,8 @@ static const char kServerSections[] PROGMEM = R"HTML(<section id="status" class=
 
 static const char kServerDeviceCard[] PROGMEM = R"HTML( <div class="card"><h2>Device</h2>
   <div class="row"><label for="deviceName">Name</label><input id="deviceName" type="text" maxlength="32"></div>
+  <div class="row"><label for="controller">Controllers</label><input id="controller" type="checkbox"></div>
+  <small>Allow Sendspin controllers (YAACC and others) to play, stop and set the volume of the group. A change of this switch applies after a restart.</small>
   <div class="row"><label for="webPassword">Web password</label><input id="webPassword" type="password" maxlength="64" placeholder="unchanged" autocomplete="new-password"></div>
   <small>The user name is <b>admin</b>. Leave the field empty to keep the password; type a new one and save to change it; to remove it, use the button below.</small>
   <div class="row"><label></label><button class="b" id="dsave">Save</button><button class="b alt" id="dclear">Remove password</button></div>
@@ -39,8 +41,8 @@ static const char kServerDeviceCard[] PROGMEM = R"HTML( <div class="card"><h2>De
 )HTML";
 
 static const char kServerScript[] PROGMEM = R"HTML(let S={},plist='';
-function fill(s){S=s;const n=$('deviceName'),u=$('url');if(n&&document.activeElement!==n)n.value=s.deviceName;if(u&&document.activeElement!==u)u.value=s.inputUrl||'';$('title').textContent=s.deviceName}
-$('dsave').onclick=async()=>{const p={deviceName:$('deviceName').value};if($('webPassword').value)p.webPassword=$('webPassword').value;const r=await jpost('/api/settings',p);if(r.ok){msg('dmsg',r.data.needsRestart?'Saved. Restart for the new name.':'Saved','ok');$('webPassword').value='';fill(r.data.settings);if(p.webPassword)setTimeout(()=>location.reload(),800)}else msg('dmsg',r.data.error||'Not saved','err')};
+function fill(s){S=s;const n=$('deviceName'),u=$('url'),c=$('controller');if(c)c.checked=!!s.controller;if(n&&document.activeElement!==n)n.value=s.deviceName;if(u&&document.activeElement!==u)u.value=s.inputUrl||'';$('title').textContent=s.deviceName}
+$('dsave').onclick=async()=>{const p={deviceName:$('deviceName').value,controller:$('controller').checked};if($('webPassword').value)p.webPassword=$('webPassword').value;const r=await jpost('/api/settings',p);if(r.ok){msg('dmsg',r.data.needsRestart?'Saved. Restart for the new name.':'Saved','ok');$('webPassword').value='';fill(r.data.settings);if(p.webPassword)setTimeout(()=>location.reload(),800)}else msg('dmsg',r.data.error||'Not saved','err')};
 $('dclear').onclick=async()=>{const r=await jpost('/api/settings',{webPassword:''});msg('dmsg',r.ok?'The web UI is open now':(r.data.error||'Not saved'),r.ok?'ok':'err');if(r.ok)fill(r.data.settings)};
 $('play').onclick=async()=>{const u=$('url').value.trim();if(u!==(S.inputUrl||'')){const w=await jpost('/api/settings',{inputUrl:u});if(!w.ok){msg('imsg',w.data.error||'Not saved','err');return}fill(w.data.settings)}const r=await jpost('/api/play');msg('imsg',r.ok?'Starting...':(r.data.error||'Cannot start'),r.ok?'ok':'err')};
 $('stop').onclick=async()=>{await jpost('/api/stop');msg('imsg','Stopped','ok')};
@@ -54,7 +56,7 @@ async function status(){try{const s=await jget('/api/status');const i=s.input;
  kv('inp',[['State',i.state+(i.error?' ('+i.error+')':'')],['Station',i.station||'-'],['Title',i.title||'-'],['Format',i.format||'-'],['Buffer',i.bufferMs+' ms'],['Chunks sent',i.chunks],['Stalls',i.stalls],['Reconnects',i.reconnects]]);
  kv2('pl',s.players.filter(p=>p.selected).map(p=>[p.name,(p.state||'-')+(p.error&&p.state!=='streaming'?' ('+p.error+')':'')+(p.chunks?', '+p.chunks+' chunks':'')+(p.late?', '+p.late+' late':'')+(p.dropped?', '+p.dropped+' dropped':'')+(p.refused?', '+p.refused+' refused':'')]));
  renderPlayers(s.players);
- kv('dev',[['Name',s.name],['Firmware',s.fw],['Network',s.wifi.ssid?s.wifi.ssid+' ('+s.wifi.rssi+' dBm)':(s.wifi.ap?'setup network '+s.wifi.ap:'-')],['Access point',s.wifi.bssid||'-'],['Address',s.wifi.ip],['Host name',s.wifi.host+'.local'],['Free memory',s.heap+' bytes'],['Free PSRAM',s.psram+' bytes'],['Uptime',Math.floor(s.uptime/60)+' min']]);
+ kv('dev',[['Name',s.name],['Firmware',s.fw],['Network',s.wifi.ssid?s.wifi.ssid+' ('+s.wifi.rssi+' dBm)':(s.wifi.ap?'setup network '+s.wifi.ap:'-')],['Access point',s.wifi.bssid||'-'],['Address',s.wifi.ip],['Host name',s.wifi.host+'.local'],['Free memory',s.heap+' bytes'],['Free PSRAM',s.psram+' bytes'],['Controllers',s.controllers+' connected'],['Uptime',Math.floor(s.uptime/60)+' min']]);
  $('log').textContent=(s.log||[]).slice().reverse().join('\n');
  $('wnow').textContent=s.wifi.ssid?'Connected to '+s.wifi.ssid:(s.wifi.ap?'Not connected. Setup network: '+s.wifi.ap:'Not connected');$('hostline').textContent=s.wifi.host+'.local'}catch(e){$('connText').textContent='no answer'}}
 jget('/api/settings').then(fill);status();setInterval(status,2000);

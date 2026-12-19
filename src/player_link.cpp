@@ -11,45 +11,12 @@
 #include "state.h"
 #include "store.h"
 #include "ws.h"
+#include "ws_hooks.h"
 
 namespace {
 
 const size_t kQueueSlots = 24;      // chunks of 20 ms: about half a second
 const size_t kSlotBytes = 3840;     // 20 ms of 48 kHz stereo 16 bit
-
-/// The writes of the session to the socket as masked WebSocket frames (a client masks).
-class Hooks : public sp::SessionHooks {
-public:
-    explicit Hooks(WiFiClient& client) : client_(client), failed_(false) {}
-    void sendText(const std::string& text) override { frame(sp::kOpText, (const uint8_t*)text.data(), text.size()); }
-    void sendBinary(const uint8_t* data, size_t len) override { frame(sp::kOpBinary, data, len); }
-    int64_t nowMicros() override { return esp_timer_get_time(); }
-    void randomBytes(uint8_t* out, size_t len) override { esp_fill_random(out, len); }
-    void frame(uint8_t opcode, const uint8_t* data, size_t len) {
-        uint8_t mask[4];
-        esp_fill_random(mask, 4);
-        write(sp::wsFrameMasked(opcode, data, len, mask));
-    }
-    void writeRaw(const std::string& text) { write(std::vector<uint8_t>(text.begin(), text.end())); }
-    bool failed() const { return failed_; }
-
-private:
-    void write(const std::vector<uint8_t>& bytes) {
-        size_t off = 0;
-        uint32_t started = millis();
-        while (off < bytes.size() && !failed_) {
-            size_t n = client_.write(bytes.data() + off, bytes.size() - off);
-            if (n == 0) {
-                if (millis() - started > 2000 || !client_.connected()) failed_ = true;  // a player that does not read
-                delay(2);
-            } else {
-                off += n;
-            }
-        }
-    }
-    WiFiClient& client_;
-    bool failed_;
-};
 
 struct Listener : sp::ServerSessionListener {
     bool ready = false;
@@ -57,31 +24,6 @@ struct Listener : sp::ServerSessionListener {
     void onReady() override { ready = true; }
     void onClosed(const std::string& reason) override { closed = reason; }
 };
-
-/// Reads the response head of the WebSocket upgrade. @return false on a timeout, a closed socket or too long a head
-bool readHead(WiFiClient& client, std::string& head, std::string& rest) {
-    uint32_t started = millis();
-    head.clear();
-    while (millis() - started < 5000 && client.connected()) {
-        int avail = client.available();
-        if (avail <= 0) {
-            delay(5);
-            continue;
-        }
-        uint8_t buf[256];
-        int n = client.read(buf, avail < (int)sizeof(buf) ? avail : (int)sizeof(buf));
-        if (n <= 0) continue;
-        head.append((const char*)buf, (size_t)n);
-        size_t end = head.find("\r\n\r\n");
-        if (end != std::string::npos) {
-            rest = head.substr(end + 4);
-            head.resize(end + 4);
-            return true;
-        }
-        if (head.size() > 4096) return false;
-    }
-    return false;
-}
 
 }  // namespace
 
@@ -107,6 +49,16 @@ void PlayerLink::setAddress(const IPAddress& ip, uint16_t port, const std::strin
 }
 
 void PlayerLink::setEnabled(bool enabled) { enabled_ = enabled; }
+
+void PlayerLink::requestVolume(int percent) {
+    kit::Guard g(mutex_);
+    pendingVolume_ = percent;
+}
+
+void PlayerLink::requestMute(bool muted) {
+    kit::Guard g(mutex_);
+    pendingMute_ = muted ? 1 : 0;
+}
 
 void PlayerLink::joinStream(const sp::PcmFormat& format) {
     kit::Guard g(mutex_);
@@ -202,7 +154,7 @@ void PlayerLink::run() {
 
 /// One connection. @return true if the player became active (the connection was good for something)
 bool PlayerLink::serve(WiFiClient& client) {
-    Hooks hooks(client);
+    SocketHooks hooks(client, true);  // a client of the WebSocket masks its frames
     std::string host, path;
     uint16_t port;
     {
@@ -219,7 +171,7 @@ bool PlayerLink::serve(WiFiClient& client) {
     std::string key = sp::wsClientKey(random);
     hooks.writeRaw(sp::wsClientRequest(host, port, path, key));
     std::string head, rest;
-    if (!readHead(client, head, rest) || !sp::wsClientCheck(head, key)) {
+    if (!readHttpHead(client, head, rest) || !sp::wsClientCheck(head, key)) {
         setState("error", "the player did not accept the WebSocket");
         event_log::add("%s: no WebSocket", id_.c_str());
         kit::Guard g(mutex_);
@@ -273,6 +225,16 @@ bool PlayerLink::serve(WiFiClient& client) {
                 status_.name = session.client().name.empty() ? announcedName_ : session.client().name;
                 event_log::add("%s: ready (%s)", id_.c_str(), session.client().productName.c_str());
             }
+            // the volume and the mute that the group (a controller) asked for
+            int volume = -1, mute = -1;
+            {
+                kit::Guard g(mutex_);
+                volume = pendingVolume_;
+                mute = pendingMute_;
+                pendingVolume_ = pendingMute_ = -1;
+            }
+            if (volume >= 0) session.sendVolume(volume);
+            if (mute >= 0) session.sendMute(mute != 0);
             // the commands of the stream, in the order of the engine
             bool start = false, clear = false, end = false;
             sp::PcmFormat format;
@@ -337,6 +299,12 @@ bool PlayerLink::serve(WiFiClient& client) {
             if (session.playerState().known) {
                 status_.volume = session.playerState().volume;
                 status_.muted = session.playerState().muted ? 1 : 0;
+                status_.supportsVolume = false;
+                status_.supportsMute = false;
+                for (const std::string& c : session.playerState().commands) {
+                    if (c == "volume") status_.supportsVolume = true;
+                    if (c == "mute") status_.supportsMute = true;
+                }
             }
             if (session.active()) status_.state = session.streaming() ? "streaming" : "ready";
         }

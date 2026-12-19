@@ -22,6 +22,10 @@ bool Settings::apply(const sp::Json& patch, std::string* error) {
         if (!v->isString() || v->asString().size() > 64) return fail("the password must have at most 64 characters");
         next.webPassword = v->asString();
     }
+    if ((v = patch.get("controller")) != nullptr) {
+        if (!v->isBool()) return fail("controller must be true or false");
+        next.controller = v->asBool();
+    }
     if ((v = patch.get("inputUrl")) != nullptr) {
         if (!v->isString()) return fail("the address must be text");
         if (!v->asString().empty()) {
@@ -76,6 +80,7 @@ sp::Json Settings::toJson(bool secrets) const {
     j.set("deviceName", sp::Json::string(deviceName));
     if (secrets) j.set("webPassword", sp::Json::string(webPassword));
     else j.set("hasPassword", sp::Json::boolean(!webPassword.empty()));
+    j.set("controller", sp::Json::boolean(controller));
     j.set("inputUrl", sp::Json::string(inputUrl));
     sp::Json list = sp::Json::array();
     for (const std::string& id : players) list.push(sp::Json::string(id));

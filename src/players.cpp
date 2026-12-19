@@ -116,6 +116,26 @@ void applySettings() {
     }
 }
 
+void connectedMembers(std::vector<mr::VolumeMember>& members, std::vector<PlayerLink*>& links) {
+    members.clear();
+    links.clear();
+    if (gMutex == nullptr) return;
+    kit::Guard g(gMutex);
+    for (auto& entry : gLinks) {
+        PlayerLink* link = entry.second;
+        if (!link->enabled()) continue;
+        PlayerLink::Status s = link->status();
+        if (!s.connected || (s.state != "ready" && s.state != "streaming")) continue;
+        mr::VolumeMember m;
+        m.volume = s.volume < 0 ? 0 : s.volume;
+        m.supportsVolume = s.supportsVolume && s.volume >= 0;
+        m.muted = s.muted == 1;
+        m.supportsMute = s.supportsMute;
+        members.push_back(m);
+        links.push_back(link);
+    }
+}
+
 std::vector<Entry> list() {
     std::vector<Entry> out;
     if (gMutex == nullptr) return out;

@@ -1,7 +1,9 @@
 // esp-multiroom-server: a Sendspin server on an ESP32-S3 that takes its audio from the network.
 #include <Arduino.h>
+#include <ESPmDNS.h>
 
 #include "audio_out.h"
+#include "controller_server.h"
 #include "board.h"
 #include "event_log.h"
 #include "input_task.h"
@@ -28,6 +30,15 @@ void configureKit() {
     hooks.deviceName = [] { return state::settings().deviceName; };
     hooks.webPassword = [] { return state::settings().webPassword; };
     hooks.resetSettings = [] { state::resetSettings(); };
+    hooks.onMdnsStarted = [] {
+        // the Sendspin controllers (YAACC, Music Assistant and others) find this server by this service
+        if (state::settings().controller) {
+            MDNS.addService("sendspin-server", "tcp", controller_server::kPort);
+            MDNS.addServiceTxt("sendspin-server", "tcp", "path", controller_server::kPath);
+            MDNS.addServiceTxt("sendspin-server", "tcp", "name", state::settings().deviceName.c_str());
+        }
+    };
+    hooks.onNetworkReady = [] { controller_server::start(); };
     hooks.busy = [] { return input_task::active(); };  // while it plays the Wi-Fi does not move to another access point
     kit::begin(config, hooks);
 }

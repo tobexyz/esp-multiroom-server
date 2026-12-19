@@ -12,6 +12,9 @@ struct Settings {
     std::string deviceName = "ESP Multiroom Server";
     std::string webPassword;  // empty: the web UI is open (the user name is "admin")
 
+    // the Sendspin controllers (YAACC, Music Assistant style clients) may connect and control play, stop and the volume
+    bool controller = true;
+
     // the input
     std::string inputUrl;  // an http:// address; empty: no input
 
