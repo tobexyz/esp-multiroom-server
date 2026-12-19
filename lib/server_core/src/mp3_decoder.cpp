@@ -4,7 +4,7 @@
 
 #define MINIMP3_ONLY_MP3
 #define MINIMP3_IMPLEMENTATION
-#include "minimp3/minimp3.h"
+#include "minimp3.h"  // third_party/minimp3 (a submodule); the include path comes from CMakeLists.txt and platformio.ini
 
 namespace mr {
 

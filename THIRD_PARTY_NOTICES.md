@@ -4,9 +4,10 @@ esp-multiroom-server is licensed under the GNU General Public License version 3 
 
 ## minimp3
 
-`lib/server_core/src/minimp3/minimp3.h`: the MP3 decoder, by lieff and contributors, <https://github.com/lieff/minimp3>. Public domain: CC0 1.0 Universal, the licence text is
-in `lib/server_core/src/minimp3/LICENSE`. The file is the one of the master branch as fetched on 2026-12-19 (SHA-256
-`4cad6217a2aacbe0a0b3daef92832dc8b3c9157fead653b22d8e725708fb49a1`); it is not changed.
+The MP3 decoder, by lieff and contributors, <https://github.com/lieff/minimp3>, a git submodule in `third_party/minimp3` at the commit
+`1e6bba12c4e0a9dbe6f6df3f2b63948afd408a13` ("Zero dec in mp3dec_ex_open/mp3dec_ex_open_w before opening file", the head of its master branch on 2026-12-19). Only its header
+`minimp3.h` is used (the include path is set in `CMakeLists.txt` and `platformio.ini`); nothing of it is copied or changed. Public domain: CC0 1.0 Universal, the licence text is
+in `third_party/minimp3/LICENSE`. Clone this repository with `git clone --recurse-submodules`, or run `git submodule update --init` afterwards.
 
 ## Libraries that PlatformIO fetches at build time (not part of this repository)
 

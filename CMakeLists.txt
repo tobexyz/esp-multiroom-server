@@ -30,6 +30,11 @@ target_include_directories(sendspin_core PUBLIC ${ESP_SENDSPIN_CORE_DIR}/src)
 file(GLOB SERVER_SRC ${CMAKE_SOURCE_DIR}/lib/server_core/src/*.cpp)
 add_library(server_core STATIC ${SERVER_SRC})
 target_include_directories(server_core PUBLIC ${CMAKE_SOURCE_DIR}/lib/server_core/src)
+# minimp3 is a git submodule (git submodule update --init); only its header is used
+if(NOT EXISTS ${CMAKE_SOURCE_DIR}/third_party/minimp3/minimp3.h)
+  message(FATAL_ERROR "third_party/minimp3 is empty: run  git submodule update --init")
+endif()
+target_include_directories(server_core PRIVATE ${CMAKE_SOURCE_DIR}/third_party/minimp3)
 target_link_libraries(server_core PUBLIC sendspin_core)
 
 file(GLOB TEST_SRC ${CMAKE_SOURCE_DIR}/test/*.cpp)

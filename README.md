@@ -8,6 +8,11 @@ YAACC on a phone, or any other player).
 Sister projects: [esp-sendspin-core](https://github.com/tobexyz/esp-sendspin-core) (the protocol, shared), [esp-speaker](https://github.com/tobexyz/esp-speaker) (a player),
 [esp-musicvisualizer](https://github.com/tobexyz/esp-musicvisualizer) (a visualizer).
 
+## Build
+
+The MP3 decoder is a git submodule: `git clone --recurse-submodules https://github.com/tobexyz/esp-multiroom-server` (or `git submodule update --init` in an existing clone).
+Then `pio run` builds the firmware and `cmake -S . -B build && cmake --build build && ctest --test-dir build` the tests on the computer.
+
 ## License
 
 GNU General Public License version 3 (see `LICENSE`).
