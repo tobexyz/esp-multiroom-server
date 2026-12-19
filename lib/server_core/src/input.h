@@ -6,6 +6,7 @@
 #include <memory>
 #include <string>
 
+#include "flac_input.h"
 #include "http.h"
 #include "icy.h"
 #include "mp3_decoder.h"
@@ -29,6 +30,8 @@ public:
 
     void setSink(const Sink& sink) { sink_ = sink; }
     void feed(const uint8_t* data, size_t len);
+    /// The stream ended: what a decoder still holds (the last FLAC frame) comes out.
+    void finish();
 
     bool ok() const { return error_.empty(); }
     const std::string& error() const { return error_; }
@@ -47,12 +50,14 @@ public:
     std::string stationName() const { return head_.done() ? head_.head().header("icy-name") : std::string(); }
 
 private:
-    enum Kind { Undecided, Wav, Raw, Mp3, Playlist };
+    enum Kind { Undecided, Wav, Raw, Mp3, Flac, Playlist };
     void onHead();
     void body(const uint8_t* data, size_t len);
     void afterIcy(const uint8_t* data, size_t len);
     void toPcm(const uint8_t* data, size_t len);
     void decodeMp3(const uint8_t* data, size_t len);
+    void decodeFlac(const uint8_t* data, size_t len);
+    void flacOut(const uint8_t* pcm, size_t n);
     bool accept(int rate, int channels, int bits);
     void fail(const std::string& why) {
         if (error_.empty()) error_ = why;
@@ -66,6 +71,7 @@ private:
     std::unique_ptr<IcyDemux> icy_;
     WavHeaderParser wav_;
     std::unique_ptr<Mp3Decoder> mp3_;
+    std::unique_ptr<FlacInput> flac_;
     std::string playlistText_;
     std::string peek_;  // the first bytes of the body while the kind of the stream is not known
     Kind kind_ = Undecided;

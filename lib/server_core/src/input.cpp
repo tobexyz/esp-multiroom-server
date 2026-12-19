@@ -59,8 +59,9 @@ void InputPipeline::onHead() {
     } else if (wanted == "mp3" || type.find("mpeg") != std::string::npos || type.find("mp3") != std::string::npos) {
         kind_ = Mp3;
         mp3_.reset(new Mp3Decoder());
-    } else if (type.find("flac") != std::string::npos) {
-        return fail("FLAC is not supported yet");
+    } else if (wanted == "flac" || type.find("flac") != std::string::npos) {
+        kind_ = Flac;
+        flac_.reset(new FlacInput());
     } else if (type.find("aac") != std::string::npos || type.find("ogg") != std::string::npos || type.find("opus") != std::string::npos) {
         return fail("this audio format is not supported (" + type + ")");
     }
@@ -100,17 +101,20 @@ void InputPipeline::toPcm(const uint8_t* data, size_t len) {
     if (kind_ == Undecided) {
         // the type said nothing: a WAV starts with "RIFF"; anything else is not known
         peek_.append((const char*)data, len);
-        if (peek_.size() < 10) return;  // enough to tell WAV, MP3 and the playlists apart
+        if (peek_.size() < 10) return;  // enough to tell WAV, MP3, FLAC and the playlists apart
         std::string startLower = lowerOf(peek_.substr(0, 10));
         if (peek_.compare(0, 4, "RIFF") == 0) {
             kind_ = Wav;
+        } else if (peek_.compare(0, 4, "fLaC") == 0) {
+            kind_ = Flac;
+            flac_.reset(new FlacInput());
         } else if (startLower.compare(0, 7, "#extm3u") == 0 || startLower.compare(0, 9, "[playlist") == 0) {
             kind_ = Playlist;
         } else if (peek_.compare(0, 3, "ID3") == 0 || ((uint8_t)peek_[0] == 0xFF && ((uint8_t)peek_[1] & 0xE0) == 0xE0)) {
             kind_ = Mp3;  // an ID3 tag or the sync word of an MPEG audio frame
             mp3_.reset(new Mp3Decoder());
         } else {
-            return fail("the format of the stream is not known (it is neither WAV nor MP3; name it in the settings)");
+            return fail("the format of the stream is not known (it is neither WAV, MP3 nor FLAC; name it in the settings)");
         }
         std::string held;
         held.swap(peek_);
@@ -123,6 +127,7 @@ void InputPipeline::toPcm(const uint8_t* data, size_t len) {
         return;
     }
     if (kind_ == Mp3) return decodeMp3(data, len);
+    if (kind_ == Flac) return decodeFlac(data, len);
     if (kind_ == Wav && !formatKnown_) {
         size_t used = wav_.feed(data, len);
         if (wav_.failed()) return fail("the WAV header is not PCM or is damaged");
@@ -142,6 +147,23 @@ void InputPipeline::decodeMp3(const uint8_t* data, size_t len) {
         if (!formatKnown_ && !accept(mp3_->sampleRate(), 2, 16)) return;  // the decoder gives stereo
         if (sink_) sink_(pcm, n);
     });
+}
+
+void InputPipeline::flacOut(const uint8_t* pcm, size_t n) {
+    if (!ok()) return;
+    if (!formatKnown_ && !accept(flac_->sampleRate(), 2, 16)) return;  // the decoder side gives stereo
+    if (sink_) sink_(pcm, n);
+}
+
+void InputPipeline::decodeFlac(const uint8_t* data, size_t len) {
+    flac_->feed(data, len, [this](const uint8_t* pcm, size_t n) { flacOut(pcm, n); });
+    if (flac_->failed()) fail(flac_->error());
+}
+
+void InputPipeline::finish() {
+    if (!ok() || kind_ != Flac || !flac_) return;
+    flac_->finish([this](const uint8_t* pcm, size_t n) { flacOut(pcm, n); });
+    if (flac_->failed()) fail(flac_->error());
 }
 
 }  // namespace mr
