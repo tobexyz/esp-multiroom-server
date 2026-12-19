@@ -7,6 +7,7 @@
 #include "board.h"
 #include "event_log.h"
 #include "input_task.h"
+#include "local_output.h"
 #include "players.h"
 #include "stream.h"
 #include "kit_config.h"
@@ -54,6 +55,7 @@ void setup() {
     event_log::begin();
     state::init();
     stream::begin();
+    local_output::begin();  // the DAC of the board: a member of the group
     input_task::begin();
     players::begin();
     players::applySettings();

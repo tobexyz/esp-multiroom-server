@@ -7,11 +7,12 @@
 
 #include "web_page.h"
 
-static const char kServerNav[] PROGMEM = R"HTML(<button data-t="status" class="on">Status</button><button data-t="stream">Stream</button>)HTML";
+static const char kServerNav[] PROGMEM = R"HTML(<button data-t="status" class="on">Status</button><button data-t="stream">Stream</button><button data-t="audio">Audio</button>)HTML";
 
 static const char kServerSections[] PROGMEM = R"HTML(<section id="status" class="on">
  <div class="card"><h2>Input</h2><div id="inp"></div></div>
  <div class="card"><h2>Players</h2><div id="pl"></div></div>
+ <div class="card"><h2>Speaker of this device</h2><div id="aud"></div></div>
  <div class="card"><h2>Device</h2><div id="dev"></div></div>
  <div class="card"><h2>Log</h2><pre id="log" style="margin:0;white-space:pre-wrap;font-size:12px;color:var(--mut)"></pre></div>
 </section>
@@ -27,6 +28,21 @@ static const char kServerSections[] PROGMEM = R"HTML(<section id="status" class=
   <div class="msg" id="pmsg"></div>
   <small>Tick the players that play together. They are found when they announce themselves on the network (Sendspin players).</small></div>
 </section>
+<section id="audio">
+ <div class="card"><h2>Speaker of this device</h2>
+  <div class="row"><label for="localOutput">Play here too</label><input id="localOutput" type="checkbox"></div>
+  <div class="row"><label for="output">Output</label><select id="output"><option value="headphone">Headphones (3.5 mm jack)</option><option value="speaker">Loudspeakers (terminals)</option><option value="line">Line out (3.5 mm jack, fixed level)</option></select></div>
+  <div class="row"><label for="volume">Volume</label><input id="volume" type="range" min="0" max="100"><output></output></div>
+  <div class="row"><label for="muted">Mute</label><input id="muted" type="checkbox"></div>
+  <div class="row"><label for="outputDelayMs">Output delay (ms)</label><input id="outputDelayMs" type="number" min="0" max="5000"></div>
+  <small>The board plays the stream itself, in step with the players. The delay is that of what is behind the DAC (an external amplifier or wireless speakers).</small>
+ </div>
+ <div class="card"><h2>Test tone</h2>
+  <div class="row"><button class="b alt" id="tl">Left</button><button class="b alt" id="tb">Both</button><button class="b alt" id="tr">Right</button></div>
+  <small>A 1 kHz tone for one and a half seconds. The left button must sound on the left.</small>
+ </div>
+ <div class="msg" id="amsg"></div>
+</section>
 )HTML";
 
 static const char kServerDeviceCard[] PROGMEM = R"HTML( <div class="card"><h2>Device</h2>
@@ -40,8 +56,13 @@ static const char kServerDeviceCard[] PROGMEM = R"HTML( <div class="card"><h2>De
   <small>A new name applies after a restart.</small></div>
 )HTML";
 
-static const char kServerScript[] PROGMEM = R"HTML(let S={},plist='';
-function fill(s){S=s;const n=$('deviceName'),u=$('url'),c=$('controller');if(c)c.checked=!!s.controller;if(n&&document.activeElement!==n)n.value=s.deviceName;if(u&&document.activeElement!==u)u.value=s.inputUrl||'';$('title').textContent=s.deviceName}
+static const char kServerScript[] PROGMEM = R"HTML(let S={},plist='',timer=null,pend={};
+const AF=['output','volume','muted','outputDelayMs','localOutput'];
+function fillAudio(s){AF.forEach(k=>{const e=$(k);if(!e||document.activeElement===e)return;if(e.type==='checkbox')e.checked=!!s[k];else e.value=s[k];const o=e.nextElementSibling;if(o&&o.tagName==='OUTPUT')o.textContent=s[k]})}
+AF.forEach(k=>{const e=$(k);e.oninput=e.onchange=()=>{const v=e.type==='checkbox'?e.checked:(e.type==='range'||e.type==='number')?+e.value:e.value;const o=e.nextElementSibling;if(o&&o.tagName==='OUTPUT')o.textContent=v;pend[k]=v;clearTimeout(timer);timer=setTimeout(saveAudio,300)}});
+async function saveAudio(){const p=pend;pend={};const r=await jpost('/api/settings',p);if(r.ok){msg('amsg','Saved','ok');fill(r.data.settings)}else msg('amsg',r.data.error||'Not saved','err')}
+[['tl','left'],['tb','both'],['tr','right']].forEach(([id,channel])=>$(id).onclick=async()=>{const r=await jpost('/api/tone',{channel});msg('amsg',r.ok?'Playing the test tone':(r.data.error||'No tone'),r.ok?'ok':'err')});
+function fill(s){S=s;const n=$('deviceName'),u=$('url'),c=$('controller');if(c)c.checked=!!s.controller;fillAudio(s);if(n&&document.activeElement!==n)n.value=s.deviceName;if(u&&document.activeElement!==u)u.value=s.inputUrl||'';$('title').textContent=s.deviceName}
 $('dsave').onclick=async()=>{const p={deviceName:$('deviceName').value,controller:$('controller').checked};if($('webPassword').value)p.webPassword=$('webPassword').value;const r=await jpost('/api/settings',p);if(r.ok){msg('dmsg',r.data.needsRestart?'Saved. Restart for the new name.':'Saved','ok');$('webPassword').value='';fill(r.data.settings);if(p.webPassword)setTimeout(()=>location.reload(),800)}else msg('dmsg',r.data.error||'Not saved','err')};
 $('dclear').onclick=async()=>{const r=await jpost('/api/settings',{webPassword:''});msg('dmsg',r.ok?'The web UI is open now':(r.data.error||'Not saved'),r.ok?'ok':'err');if(r.ok)fill(r.data.settings)};
 $('play').onclick=async()=>{const u=$('url').value.trim();if(u!==(S.inputUrl||'')){const w=await jpost('/api/settings',{inputUrl:u});if(!w.ok){msg('imsg',w.data.error||'Not saved','err');return}fill(w.data.settings)}const r=await jpost('/api/play');msg('imsg',r.ok?'Starting...':(r.data.error||'Cannot start'),r.ok?'ok':'err')};
@@ -56,6 +77,7 @@ async function status(){try{const s=await jget('/api/status');const i=s.input;
  kv('inp',[['State',i.state+(i.error?' ('+i.error+')':'')],['Station',i.station||'-'],['Title',i.title||'-'],['Format',i.format||'-'],['Buffer',i.bufferMs+' ms'],['Chunks sent',i.chunks],['Stalls',i.stalls],['Reconnects',i.reconnects]]);
  kv2('pl',s.players.filter(p=>p.selected).map(p=>[p.name,(p.state||'-')+(p.error&&p.state!=='streaming'?' ('+p.error+')':'')+(p.chunks?', '+p.chunks+' chunks':'')+(p.late?', '+p.late+' late':'')+(p.dropped?', '+p.dropped+' dropped':'')+(p.refused?', '+p.refused+' refused':'')]));
  renderPlayers(s.players);
+ {const a=s.audio;kv('aud',[['Speaker',a.enabled?(a.playing?'in sync':'ready'):(a.ready?'switched off':(a.error||'the DAC is not ready'))],['Board',a.board],['Output',a.output],['Volume',a.muted?a.volume+' % (muted)':a.volume+' %'],['Sample rate',a.rate+' Hz'],['Queued',a.queuedMs+' ms'],['Error',(a.errorUs/1000).toFixed(2)+' ms'],['Corrections (added / dropped)',a.softInserted+' / '+a.softDropped],['Resynchronisations',a.resyncs],['Underruns',a.underruns],['Late frames dropped',a.lateDropped]])}
  kv('dev',[['Name',s.name],['Firmware',s.fw],['Network',s.wifi.ssid?s.wifi.ssid+' ('+s.wifi.rssi+' dBm)':(s.wifi.ap?'setup network '+s.wifi.ap:'-')],['Access point',s.wifi.bssid||'-'],['Address',s.wifi.ip],['Host name',s.wifi.host+'.local'],['Free memory',s.heap+' bytes'],['Free PSRAM',s.psram+' bytes'],['Controllers',s.controllers+' connected'],['Uptime',Math.floor(s.uptime/60)+' min']]);
  $('log').textContent=(s.log||[]).slice().reverse().join('\n');
  $('wnow').textContent=s.wifi.ssid?'Connected to '+s.wifi.ssid:(s.wifi.ap?'Not connected. Setup network: '+s.wifi.ap:'Not connected');$('hostline').textContent=s.wifi.host+'.local'}catch(e){$('connText').textContent='no answer'}}

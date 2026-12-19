@@ -3,16 +3,37 @@
 #include "event_log.h"
 #include "group_volume.h"
 #include "input_task.h"
+#include "local_output.h"
 #include "players.h"
 #include "state.h"
 #include "stream.h"
 
 namespace group {
 
+namespace {
+
+/// The members of the group for the volume: the connected players, then the speaker of this device.
+bool gather(std::vector<mr::VolumeMember>& members, std::vector<PlayerLink*>& links) {
+    players::connectedMembers(members, links);
+    mr::VolumeMember local;
+    if (!local_output::volumeMember(local)) return false;
+    members.push_back(local);
+    return true;
+}
+
+void setLocal(const char* key, const sp::Json& value) {
+    sp::Json patch = sp::Json::object();
+    patch.set(key, value);
+    std::string err;
+    state::changeSettings(patch, &err);
+}
+
+}  // namespace
+
 sp::ControllerState controllerState() {
     std::vector<mr::VolumeMember> members;
     std::vector<PlayerLink*> links;
-    players::connectedMembers(members, links);
+    gather(members, links);
     sp::ControllerState s;
     s.commands = {"play", "pause", "stop"};
     bool volume = false, mute = false;
@@ -39,18 +60,20 @@ void handleCommand(const sp::ControllerCommand& c) {
     } else if (c.command == "volume") {
         std::vector<mr::VolumeMember> members;
         std::vector<PlayerLink*> links;
-        players::connectedMembers(members, links);
+        bool local = gather(members, links);
         std::vector<int> volumes = mr::applyGroupVolume(members, c.volume);
         for (size_t i = 0; i < links.size(); i++) {
             if (members[i].supportsVolume) links[i]->requestVolume(volumes[i]);
         }
+        if (local) setLocal("volume", sp::Json::integer(volumes.back()));
     } else if (c.command == "mute") {
         std::vector<mr::VolumeMember> members;
         std::vector<PlayerLink*> links;
-        players::connectedMembers(members, links);
+        bool local = gather(members, links);
         for (size_t i = 0; i < links.size(); i++) {
             if (members[i].supportsMute) links[i]->requestMute(c.mute == 1);
         }
+        if (local) setLocal("muted", sp::Json::boolean(c.mute == 1));
     }
 }
 

@@ -5,6 +5,9 @@
 #include "controller_server.h"
 #include "event_log.h"
 #include "input_task.h"
+#include "audio_out.h"
+#include "board.h"
+#include "local_output.h"
 #include "players.h"
 #include "stream.h"
 #include "server_page.h"
@@ -76,6 +79,26 @@ void handleStatus() {
     }
     j.set("players", list);
     j.set("controllers", sp::Json::integer(controller_server::connected()));
+    sp::Json au = sp::Json::object();
+    au.set("board", sp::Json::string(board::current().name()));
+    au.set("ready", sp::Json::boolean(audio_out::ready()));
+    au.set("error", sp::Json::string(audio_out::error().c_str()));
+    au.set("rate", sp::Json::integer(audio_out::sampleRate()));
+    au.set("enabled", sp::Json::boolean(local_output::enabled()));
+    au.set("output", sp::Json::string(s.output));
+    au.set("volume", sp::Json::integer(s.volume));
+    au.set("muted", sp::Json::boolean(s.muted));
+    au.set("diag", sp::Json::string(audio_out::diagnostics().c_str()));
+    local_output::Status ls = local_output::status();
+    au.set("playing", sp::Json::boolean(ls.playing));
+    au.set("queuedMs", sp::Json::integer(ls.queuedMs));
+    au.set("errorUs", sp::Json::integer(ls.errorUs));
+    au.set("softInserted", sp::Json::integer(ls.softInserted));
+    au.set("softDropped", sp::Json::integer(ls.softDropped));
+    au.set("resyncs", sp::Json::integer(ls.resyncs));
+    au.set("underruns", sp::Json::integer(ls.underruns));
+    au.set("lateDropped", sp::Json::integer((int64_t)ls.lateDropped));
+    j.set("audio", au);
     sp::Json log = sp::Json::array();
     for (const std::string& line : event_log::lines()) log.push(sp::Json::string(line));
     j.set("log", log);
@@ -100,6 +123,21 @@ void handleSettingsPost() {
     j.set("settings", now.toJson(false));
     j.set("needsRestart", sp::Json::boolean(before != now.deviceName));
     players::applySettings();  // the chosen players may have changed
+    local_output::applySettings();  // and the delay behind the DAC
+    sendJson(200, j);
+}
+
+void handleTone() {
+    if (!authorized()) return;
+    sp::Json body;
+    if (!readBody(body) || !body.isObject()) return sendError(400, "the body is not a JSON object");
+    const sp::Json* ch = body.get("channel");
+    std::string c = ch != nullptr && ch->isString() ? ch->asString() : "both";
+    if (c != "left" && c != "right" && c != "both") return sendError(400, "channel must be left, right or both");
+    if (!audio_out::ready()) return sendError(503, "the DAC is not ready");
+    audio_out::playTone(c == "left" ? 1 : c == "right" ? 2 : 3);
+    sp::Json j = sp::Json::object();
+    j.set("ok", sp::Json::boolean(true));
     sendJson(200, j);
 }
 
@@ -135,6 +173,7 @@ void begin() {
     server().on("/api/status", HTTP_GET, handleStatus);
     server().on("/api/settings", HTTP_GET, handleSettingsGet);
     server().on("/api/settings", HTTP_POST, handleSettingsPost);
+    server().on("/api/tone", HTTP_POST, handleTone);
     server().on("/api/play", HTTP_POST, handlePlay);
     server().on("/api/stop", HTTP_POST, handleStop);
     server().on("/api/players/scan", HTTP_POST, handleScan);
