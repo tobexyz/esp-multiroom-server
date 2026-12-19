@@ -16,3 +16,27 @@ jobs:
           cmake --build build -j4
       - name: Test
         run: ctest --test-dir build --output-on-failure
+
+  firmware:
+    name: Firmware yb-esp32-s3-dac
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/cache@v5
+        with:
+          path: ~/.platformio
+          key: pio-${{ hashFiles('platformio.ini') }}
+      - name: PlatformIO
+        run: pip install platformio
+      - name: Build
+        run: pio run
+      - uses: actions/upload-artifact@v6
+        with:
+          name: firmware-yb-esp32-s3-dac
+          path: |
+            .pio/build/yb-esp32-s3-dac/firmware.bin
+            .pio/build/yb-esp32-s3-dac/bootloader.bin
+            .pio/build/yb-esp32-s3-dac/partitions.bin

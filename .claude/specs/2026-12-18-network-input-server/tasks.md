@@ -27,7 +27,7 @@ Rules: tests first; the pure parts are tested on the computer; the firmware buil
 - [ ] F3. Input task (HTTP, ICY, decode WAV/FLAC, reconnect) and the PCM ring.
 - [ ] F4. Player discovery (mDNS browse), `PlayerLink`, the group and the streaming to one player, then two.
 - [ ] F5. The controller role and the announcement `_sendspin-server._tcp`.
-- [ ] F6. Wi-Fi manager, captive portal, web UI and JSON API, store, event log, update (from `esp-speaker`).
+- [~] F6. Wi-Fi, captive portal, web UI and JSON API, store, log, update: **done through esp-device-kit** (2026-12-19: the first firmware has the Status tab, the Device card, `/api/status` and `/api/settings`; it is the second product on the kit). Still to come: the Input tab, the players, the local output.
 - [ ] F7. Metadata (ICY title to the players), reconnect rules, per-player volume and delay.
 - [ ] F7b. MP3 (minimp3 vendored, notice, a host test with a short stream) and the `LocalSink` (the output of the speaker as a member of the group, in/out in the UI).
 - [ ] F8. Docs: README, API description, the capacity measured in S1, trademark notice, `THIRD_PARTY_NOTICES.md` if a decoder is vendored.
