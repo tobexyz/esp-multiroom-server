@@ -11,6 +11,7 @@ static const char kServerNav[] PROGMEM = R"HTML(<button data-t="status" class="o
 
 static const char kServerSections[] PROGMEM = R"HTML(<section id="status" class="on">
  <div class="card"><h2>Input</h2><div id="inp"></div></div>
+ <div class="card"><h2>DLNA renderer</h2><div id="dl"></div></div>
  <div class="card"><h2>Players</h2><div id="pl"></div></div>
  <div class="card"><h2>Speaker of this device</h2><div id="aud"></div></div>
  <div class="card"><h2>Device</h2><div id="dev"></div></div>
@@ -62,6 +63,8 @@ static const char kServerDeviceCard[] PROGMEM = R"HTML( <div class="card"><h2>De
   <div class="row"><label for="deviceName">Name</label><input id="deviceName" type="text" maxlength="32"></div>
   <div class="row"><label for="controller">Controllers</label><input id="controller" type="checkbox"></div>
   <small>Allow Sendspin controllers (YAACC and others) to play, stop and set the volume of the group. A change of this switch applies after a restart.</small>
+  <div class="row"><label for="dlna">DLNA renderer</label><input id="dlna" type="checkbox"></div>
+  <small>Show this device as a renderer to DLNA / UPnP control points (YAACC, BubbleUPnP, Kodi...): they can play an address on the group. UPnP has no password: anyone on the network can use it while this is on.</small>
   <div class="row"><label for="webPassword">Web password</label><input id="webPassword" type="password" maxlength="64" placeholder="unchanged" autocomplete="new-password"></div>
   <small>The user name is <b>admin</b>. Leave the field empty to keep the password; type a new one and save to change it; to remove it, use the button below.</small>
   <div class="row"><label></label><button class="b" id="dsave">Save</button><button class="b alt" id="dclear">Remove password</button></div>
@@ -75,8 +78,8 @@ function fillAudio(s){AF.forEach(k=>{const e=$(k);if(!e||document.activeElement=
 AF.forEach(k=>{const e=$(k);e.oninput=e.onchange=()=>{const v=e.type==='checkbox'?e.checked:(e.type==='range'||e.type==='number')?+e.value:e.value;const o=e.nextElementSibling;if(o&&o.tagName==='OUTPUT')o.textContent=v;pend[k]=v;clearTimeout(timer);timer=setTimeout(saveAudio,300)}});
 async function saveAudio(){const p=pend;pend={};const r=await jpost('/api/settings',p);if(r.ok){msg('amsg','Saved','ok');fill(r.data.settings)}else msg('amsg',r.data.error||'Not saved','err')}
 [['tl','left'],['tb','both'],['tr','right']].forEach(([id,channel])=>$(id).onclick=async()=>{const r=await jpost('/api/tone',{channel});msg('amsg',r.ok?'Playing the test tone':(r.data.error||'No tone'),r.ok?'ok':'err')});
-function fill(s){S=s;const n=$('deviceName'),u=$('url'),c=$('controller');if(c)c.checked=!!s.controller;const hi=$('httpsInsecure');if(hi&&document.activeElement!==hi)hi.checked=!!s.httpsInsecure;fillAudio(s);if(n&&document.activeElement!==n)n.value=s.deviceName;if(u&&document.activeElement!==u)u.value=s.inputUrl||'';$('title').textContent=s.deviceName}
-$('dsave').onclick=async()=>{const p={deviceName:$('deviceName').value,controller:$('controller').checked};if($('webPassword').value)p.webPassword=$('webPassword').value;const r=await jpost('/api/settings',p);if(r.ok){msg('dmsg',r.data.needsRestart?'Saved. Restart for the new name.':'Saved','ok');$('webPassword').value='';fill(r.data.settings);if(p.webPassword)setTimeout(()=>location.reload(),800)}else msg('dmsg',r.data.error||'Not saved','err')};
+function fill(s){S=s;const n=$('deviceName'),u=$('url'),c=$('controller');if(c)c.checked=!!s.controller;const dn=$('dlna');if(dn&&document.activeElement!==dn)dn.checked=s.dlna!==false;const hi=$('httpsInsecure');if(hi&&document.activeElement!==hi)hi.checked=!!s.httpsInsecure;fillAudio(s);if(n&&document.activeElement!==n)n.value=s.deviceName;if(u&&document.activeElement!==u)u.value=s.inputUrl||'';$('title').textContent=s.deviceName}
+$('dsave').onclick=async()=>{const p={deviceName:$('deviceName').value,controller:$('controller').checked,dlna:$('dlna').checked};if($('webPassword').value)p.webPassword=$('webPassword').value;const r=await jpost('/api/settings',p);if(r.ok){msg('dmsg',r.data.needsRestart?'Saved. Restart for the new name.':'Saved','ok');$('webPassword').value='';fill(r.data.settings);if(p.webPassword)setTimeout(()=>location.reload(),800)}else msg('dmsg',r.data.error||'Not saved','err')};
 $('dclear').onclick=async()=>{const r=await jpost('/api/settings',{webPassword:''});msg('dmsg',r.ok?'The web UI is open now':(r.data.error||'Not saved'),r.ok?'ok':'err');if(r.ok)fill(r.data.settings)};
 $('play').onclick=async()=>{const u=$('url').value.trim();const hv=$('httpsInsecure').checked;if(u!==(S.inputUrl||'')||hv!==!!S.httpsInsecure){const w=await jpost('/api/settings',{inputUrl:u,httpsInsecure:hv});if(!w.ok){msg('imsg',w.data.error||'Not saved','err');return}fill(w.data.settings)}const r=await jpost('/api/play');msg('imsg',r.ok?'Starting...':(r.data.error||'Cannot start'),r.ok?'ok':'err')};
 $('stop').onclick=async()=>{await jpost('/api/stop');msg('imsg','Stopped','ok')};
@@ -98,6 +101,7 @@ function kv2(id,rows){if(!rows.length){$(id).innerHTML='<div class="msg">-</div>
 async function status(){try{const s=await jget('/api/status');const i=s.input;
  $('dot').className='dot'+(i.streaming?' ok':'');$('connText').textContent=i.streaming?'streaming':i.state;
  kv('inp',[['State',i.state+(i.error?' ('+i.error+')':'')],['Station',i.station||'-'],['Title',i.title||'-'],['Format',i.format||'-'],['Buffer',i.bufferMs+' ms'],['Chunks sent',i.chunks],['Stalls',i.stalls],['Reconnects',i.reconnects]]);
+ {const d=s.dlna;kv('dl',d.enabled?[['State',d.announced?'announced on the network':'starting'],['Transport',d.state],['Track',d.title||'-'],['Subscribers',d.subscribers],['Actions handled',d.actions]].concat(d.error?[['Error',d.error]]:[]):[['State','off']])}
  kv2('pl',s.players.filter(p=>p.selected).map(p=>[p.name,(p.state||'-')+(p.error&&p.state!=='streaming'?' ('+p.error+')':'')+(p.chunks?', '+p.chunks+' chunks':'')+(p.late?', '+p.late+' late':'')+(p.dropped?', '+p.dropped+' dropped':'')+(p.refused?', '+p.refused+' refused':'')]));
  renderPlayers(s.players);
  {const a=s.audio;kv('aud',[['Speaker',a.enabled?(a.playing?'in sync':'ready'):(a.ready?'switched off':(a.error||'the DAC is not ready'))],['Board',a.board],['Output',a.output],['Volume',a.muted?a.volume+' % (muted)':a.volume+' %'],['Sample rate',a.rate+' Hz'],['Queued',a.queuedMs+' ms'],['Error',(a.errorUs/1000).toFixed(2)+' ms'],['Corrections (added / dropped)',a.softInserted+' / '+a.softDropped],['Resynchronisations',a.resyncs],['Underruns',a.underruns],['Late frames dropped',a.lateDropped]])}

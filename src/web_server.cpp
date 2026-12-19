@@ -4,6 +4,7 @@
 
 #include "clients.h"
 #include "controller_server.h"
+#include "dlna.h"
 #include "event_log.h"
 #include "input_task.h"
 #include "audio_out.h"
@@ -93,6 +94,19 @@ void handleStatus() {
     }
     j.set("players", list);
     j.set("controllers", sp::Json::integer(controller_server::connected()));
+    {
+        dlna::Status d = dlna::status();
+        sp::Json o = sp::Json::object();
+        o.set("enabled", sp::Json::boolean(d.enabled));
+        o.set("announced", sp::Json::boolean(d.announced));
+        o.set("state", sp::Json::string(d.state));
+        o.set("title", sp::Json::string(d.title));
+        o.set("uri", sp::Json::string(d.uri));
+        o.set("error", sp::Json::string(d.error));
+        o.set("subscribers", sp::Json::integer(d.subscribers));
+        o.set("actions", sp::Json::integer(d.actions));
+        j.set("dlna", o);
+    }
     sp::Json au = sp::Json::object();
     au.set("board", sp::Json::string(board::current().name()));
     au.set("ready", sp::Json::boolean(audio_out::ready()));
@@ -242,6 +256,7 @@ void handleScan() {
 
 void begin() {
     web_core::begin(kServerPage);
+    dlna::begin();  // its routes and headers must be in place before the server starts
     server().on("/api/status", HTTP_GET, handleStatus);
     server().on("/api/settings", HTTP_GET, handleSettingsGet);
     server().on("/api/settings", HTTP_POST, handleSettingsPost);
