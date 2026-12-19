@@ -39,7 +39,7 @@ void search() {
     int n = MDNS.queryService("sendspin", "tcp");
     if (n <= 0) return;
     for (int i = 0; i < n && i < 32; i++) {
-        IPAddress ip = MDNS.IP(i);
+        IPAddress ip = MDNS.address(i);
         if (ip == WiFi.localIP() || ip == IPAddress((uint32_t)0)) continue;  // not this device
         std::string id = idOf(MDNS.hostname(i), ip);
         Known k;
