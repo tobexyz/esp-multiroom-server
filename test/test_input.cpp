@@ -140,9 +140,9 @@ TEST(input_says_why_it_can_not_play) {
     }
     {
         Run r;
-        r.feed("HTTP/1.1 200 OK\r\nContent-Type: audio/mpeg\r\n\r\nxxxx", 100);
+        r.feed("HTTP/1.1 200 OK\r\nContent-Type: audio/ogg\r\n\r\nxxxx", 100);
         CHECK(!r.pipeline.ok());
-        CHECK(r.pipeline.error().find("MP3") != std::string::npos);
+        CHECK(r.pipeline.error().find("not supported") != std::string::npos);
     }
     {
         Run r;  // a wav that is not 16 bit stereo at 44.1 or 48 kHz

@@ -20,7 +20,7 @@ static const char kServerSections[] PROGMEM = R"HTML(<section id="status" class=
   <div class="row"><label for="url">Address</label><input id="url" type="text" maxlength="300" autocapitalize="off" autocomplete="off" placeholder="http://radio.example.com:8000/stream.wav"></div>
   <div class="row"><label></label><button class="b" id="play">Save and play</button><button class="b alt" id="stop">Stop</button></div>
   <div class="msg" id="imsg"></div>
-  <small>An http:// address of a WAV stream (16 bit stereo, 44.1 or 48 kHz) or of raw PCM (audio/L16). MP3 and FLAC come later.</small></div>
+  <small>An http:// address of an MP3 stream (internet radio), of a WAV stream or of raw PCM (audio/L16). 44.1 or 48 kHz; a mono MP3 is played on both channels. FLAC and https come later.</small></div>
  <div class="card"><h2>Players</h2>
   <div id="plist"></div>
   <div class="row"><button class="b alt" id="rescan">Search again</button></div>

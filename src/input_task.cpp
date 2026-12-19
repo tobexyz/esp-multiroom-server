@@ -199,7 +199,7 @@ void begin() {
     if (gMutex != nullptr) return;
     gMutex = xSemaphoreCreateMutex();
     gStatus.state = "idle";
-    xTaskCreate(task, "input", 8192, nullptr, 3, nullptr);
+    xTaskCreate(task, "input", 24576, nullptr, 3, nullptr);  // the MP3 decoder keeps about 15 KB of its working data on the stack
 }
 
 void play() {

@@ -35,6 +35,7 @@ target_link_libraries(server_core PUBLIC sendspin_core)
 file(GLOB TEST_SRC ${CMAKE_SOURCE_DIR}/test/*.cpp)
 add_executable(unit_tests ${TEST_SRC})
 target_link_libraries(unit_tests server_core)
+target_compile_definitions(unit_tests PRIVATE FIXTURE_DIR="${CMAKE_SOURCE_DIR}/test/fixtures")
 target_include_directories(unit_tests PRIVATE ${CMAKE_SOURCE_DIR}/test)
 
 enable_testing()
