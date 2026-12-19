@@ -24,8 +24,8 @@ Rules: tests first; the pure parts are tested on the computer; the firmware buil
 
 - [x] F1a. Skeleton of the host tests: `CMakeLists.txt` (the core at the commit of `feat/server-role`), CI (host tests), `lib/server_core`. (The firmware skeleton follows.)
 - [x] F2. Pure parts (2026-12-19, tests first, 32 tests): `http` (head parser incl. the Shoutcast status line, chunked decoder, URL with the https refusal), `icy` (metadata demux), `wav` (header, extensible PCM), `timeline` (`Timeline`, `Pacer`: timestamps counted in frames, send-ahead, too-late, restart), `chunk_queue` (ring of equal slots, drop-oldest), `settings`.
-- [ ] F3. Input task (HTTP, ICY, decode WAV/FLAC, reconnect) and the PCM ring.
-- [ ] F4. Player discovery (mDNS browse), `PlayerLink`, the group and the streaming to one player, then two.
+- [x] F3. (2026-12-19; not tried on a board) Input: `InputPipeline` (HTTP head, chunked, ICY title, WAV header / raw PCM; only 16 bit stereo at 44.1 or 48 kHz; MP3 and FLAC are refused with a message for now) and `ByteRing` with host tests (49 in all), `input_task` (connect, redirects, reconnect with back-off, title), `stream` (the ring in PSRAM, the engine task).
+- [x] F4. (2026-12-19; not tried on a board) `players` (mDNS browse of `_sendspin._tcp`, the chosen players in the settings), `PlayerLink` (dials the player, WebSocket client, `ServerSession`, a queue with drop-oldest, late join into a running stream), the Stream tab. `tools/serve_wav.py` serves a test stream (a tone, or a WAV file) in real time.
 - [ ] F5. The controller role and the announcement `_sendspin-server._tcp`.
 - [~] F6. Wi-Fi, captive portal, web UI and JSON API, store, log, update: **done through esp-device-kit** (2026-12-19: the first firmware has the Status tab, the Device card, `/api/status` and `/api/settings`; it is the second product on the kit). Still to come: the Input tab, the players, the local output.
 - [ ] F7. Metadata (ICY title to the players), reconnect rules, per-player volume and delay.
