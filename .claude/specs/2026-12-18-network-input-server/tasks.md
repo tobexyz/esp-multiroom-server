@@ -10,8 +10,8 @@ Rules: tests first; the pure parts are tested on the computer; the firmware buil
 
 ## Group 1: `esp-sendspin-core` v1.1.0 (server role), tests first, on a feature branch of the core
 
-- [ ] C1. `NoiseInitiator` (+ interop test).
-- [ ] C2. `ServerSession`: the opening exchange, `server/hello`, parsing `client/hello` and `client/state`, `server/time`, `stream/start|clear|end`, the audio chunk, with the fake peer of the core.
+- [x] C1. `NoiseInitiator` (2026-12-19, core branch `feat/server-role`): shares the handshake state with the responder; tested against the responder, the independent test initiator (same bytes) and the `noiseprotocol` package (`tools/noise_initiator_cli.cpp`, `tools/noise_interop_initiator.py`).
+- [x] C2. `ServerSession` (2026-12-19): server/init, the handshake, `server/hello`, `client/hello` (roles, formats, buffer capacity, unpaired access) and `client/state` of the player, `server/activate`, `server/time`, `stream/start|clear|end`, the audio chunk (timestamp, send_ahead, the client's buffer limit counted by the chunks still ahead), `group/update` and the player commands. Tested against the real client `Session` and `PlayerRole` over a simulated wire (16 tests). **Found on the way: the client session matched the `roles` of `stream/clear` and `stream/end` against `player@v1` while the specification (and the YAACC hub) name them `player`, so those two messages were ignored by the speaker and the visualizer; fixed in the core.** Not yet: pairing (a client that takes no unpaired server is refused with "pairing required"), fragmented messages from the client, FLAC out.
 - [ ] C3. `ControllerHost` (supported commands, `client/command`, `group/update`, `server/state`).
 - [ ] C4. Pairing records on the server side (unpaired first).
 - [ ] C5. README of the core ("the client side and the server side"), tag `v1.1.0` (the owner tags).
