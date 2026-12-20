@@ -17,6 +17,7 @@ struct Status {
     std::string state;  // idle, connecting, playing, reconnecting, ended, error
     std::string error;
     std::string title;
+    bool streamTitle = false;  // the title is the one the station sends (not the name a control point gave)
     std::string station;
     std::string format;  // "44100 Hz, 2 channels, 16 bit"
     uint64_t bytes = 0;  // received since the start

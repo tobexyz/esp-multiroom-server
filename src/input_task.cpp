@@ -136,6 +136,7 @@ Outcome playOnce(const mr::Url& url, uint32_t generation, std::string& redirectT
                 if (pipeline.takeTitleChanged()) {
                     kit::Guard g(gMutex);
                     gStatus.title = pipeline.title();
+                    gStatus.streamTitle = true;
                     event_log::add("title: %s", pipeline.title().c_str());
                 }
                 kit::Guard g(gMutex);
@@ -190,11 +191,13 @@ void task(void*) {
         {
             kit::Guard g(gMutex);
             gStatus.title.clear();
+            gStatus.streamTitle = false;
             gStatus.station.clear();
             gStatus.format.clear();
             gStatus.bytes = 0;
             gStatus.reconnects = 0;
             gStatus.title = gOverrideTitle;  // the title the control point gave; the stream's own title replaces it
+            gStatus.streamTitle = false;
         }
         gFrames = 0;
         gRate = 0;

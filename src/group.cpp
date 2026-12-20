@@ -4,6 +4,7 @@
 #include "group_volume.h"
 #include "input_task.h"
 #include "local_output.h"
+#include "now_playing.h"
 #include "players.h"
 #include "state.h"
 #include "stream.h"
@@ -47,6 +48,18 @@ sp::ControllerState controllerState() {
     s.volume = mr::groupVolume(members);
     s.muted = mr::groupMuted(members);
     return s;
+}
+
+sp::TrackMetadata trackMetadata() {
+    input_task::Status st = input_task::status();
+    mr::NowPlayingInput in;
+    in.state = st.state;
+    in.paused = st.paused;
+    in.title = st.title;
+    in.streamTitle = st.streamTitle;
+    in.station = st.station;
+    in.positionSeconds = input_task::positionSeconds();
+    return mr::trackMetadata(in);
 }
 
 bool playing() { return stream::running(); }

@@ -60,6 +60,7 @@ void serve(WiFiClient* heapClient) {
     sendspin_device::loadIdentity(cfg.staticPrivate, cfg.staticPublic);
     cfg.servePlayer = false;
     cfg.serveController = true;
+    cfg.serveMetadata = true;  // a controller that also shows what plays (YAACC does) gets the title
     cfg.groupId = groupId(cfg.staticPublic);
     cfg.groupName = settings.deviceName;
     clients::Provider provider("");  // a controller is never approved by a name: the operator pairs it or approves it
@@ -70,6 +71,7 @@ void serve(WiFiClient* heapClient) {
     session.setListener(&listener);
     clients::Live live("controller");
     session.setControllerState(group::controllerState());
+    session.setMetadata(group::trackMetadata());
     session.setGroup(group::playing(), settings.deviceName);
     sp::WsReader reader(1 << 14, true);  // the frames of a client are masked
     session.start();
@@ -109,6 +111,7 @@ void serve(WiFiClient* heapClient) {
         if (session.active() && millis() - lastState > 300) {
             lastState = millis();
             session.setControllerState(group::controllerState());  // sent only when it changed
+            session.setMetadata(group::trackMetadata());           // likewise (a moving position is not a change)
             session.setGroup(group::playing(), state::settings().deviceName);
         }
         delay(5);

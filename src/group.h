@@ -6,6 +6,8 @@ namespace group {
 
 /// What controller clients are told: the commands (play, pause, stop, volume, mute: the input is a stream, so no next, previous or seek), the group volume and mute.
 sp::ControllerState controllerState();
+/// What the clients with the metadata role are told: the title (artist and title of a station, the name a control point gave), the station, the position.
+sp::TrackMetadata trackMetadata();
 /// A stream is running.
 bool playing();
 /// A command of a controller client.
