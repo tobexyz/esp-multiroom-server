@@ -1,5 +1,6 @@
 // The settings of the server that the web UI edits: validated on every change, stored as one JSON text.
 #pragma once
+#include <map>
 #include <string>
 #include <vector>
 
@@ -21,9 +22,12 @@ struct Settings {
     // the input
     bool httpsInsecure = false;  // https: do not check the certificate of the server (self-signed, a root the device does not know)
     std::string inputUrl;  // an http:// address; empty: no input
+    bool autoplay = false;  // play the address again after a restart of the device (off: the device waits for a command)
 
     // the players of the group: the names they announce with mDNS (at most 8)
     std::vector<std::string> players;
+    // the output delay of a player that the operator chose (0 to 5000 ms), by the id of the player; a player that is not in it keeps its own value (at most 8)
+    std::map<std::string, int> playerDelays;
 
     // the speaker of this device (a member of the group)
     bool localOutput = true;

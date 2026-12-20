@@ -24,7 +24,10 @@ static const char kServerSections[] PROGMEM = R"HTML(<section id="status" class=
   <div class="msg" id="imsg"></div>
   <div class="row"><label for="httpsInsecure">Do not check https</label><input id="httpsInsecure" type="checkbox"></div>
   <small>For https addresses the certificate of the server is checked against the usual list of roots. Tick this only for a server that has a certificate of its own (and you trust).</small>
-  <small>An http:// or https:// address of an MP3 stream (internet radio), of a playlist (.m3u or .pls) that names one, of a WAV stream or of raw PCM (audio/L16). 44.1 or 48 kHz; a mono MP3 is played on both channels. FLAC and HLS come later.</small></div>
+  <small>An http:// or https:// address of an MP3 stream (internet radio), of a playlist (.m3u or .pls) that names one, of a WAV or FLAC stream or of raw PCM (audio/L16). Other sample rates are converted to 44.1 or 48 kHz, mono is played on both channels. HLS (segments of AAC) is not supported.</small></div>
+ <div class="card"><h2>Volume and delay of each player</h2>
+  <div id="pctl"></div>
+  <small>The volume and the mute of one player (the group volume of a controller moves them all). The output delay shifts one player against the others (for a player that sounds early or late); <b>Own</b> leaves the delay that the player has itself.</small></div>
  <div class="card"><h2>Players</h2>
   <div id="plist"></div>
   <div class="row"><button class="b alt" id="rescan">Search again</button></div>
@@ -93,6 +96,16 @@ $('rescan').onclick=async()=>{await jpost('/api/players/scan');msg('pmsg','Searc
 async function chose(){const all=[...document.querySelectorAll('#plist input')].filter(c=>c.checked).map(c=>c.dataset.id);const ids=all.filter(i=>i!=='local');const r=await jpost('/api/settings',{players:ids,localOutput:all.includes('local')});msg('pmsg',r.ok?'Saved':(r.data.error||'Not saved'),r.ok?'ok':'err')}
 function renderPlayers(list){const key=JSON.stringify(list.map(p=>[p.id,p.name,p.selected,p.found]));if(key===plist)return;plist=key;const box=$('plist');box.innerHTML='';if(!list.length){box.innerHTML='<div class="msg">No player found yet.</div>';return}
  list.forEach(p=>{const d=document.createElement('div');d.className='row';const c=document.createElement('input');c.type='checkbox';c.checked=p.selected;c.dataset.id=p.id;c.onchange=chose;const l=document.createElement('label');l.style.flex='1';l.style.color='inherit';l.textContent=' '+p.name+(p.found?'':(p.local?' (not ready)':' (not found)'));l.prepend(c);d.appendChild(l);box.appendChild(d)})}
+let pvKey='';
+function renderPlayerControls(list){const sel=list.filter(p=>p.selected&&!p.local&&p.connected);const key=JSON.stringify(sel.map(p=>[p.id,p.name,p.supportsVolume,p.supportsMute]));const box=$('pctl');
+ if(key!==pvKey){pvKey=key;box.innerHTML='';if(!sel.length){box.innerHTML='<div class="msg">No player of the group is connected.</div>';return}
+  sel.forEach(p=>{const d=document.createElement('div');d.className='k';d.dataset.id=p.id;const n=document.createElement('span');n.textContent=p.name;d.appendChild(n);
+   if(p.supportsVolume){const v=document.createElement('input');v.type='range';v.min=0;v.max=100;v.className='pv';v.oninput=()=>{clearTimeout(v.t);v.t=setTimeout(()=>jpost('/api/player',{id:p.id,volume:+v.value}),200)};d.appendChild(v)}
+   if(p.supportsMute){const m=document.createElement('input');m.type='checkbox';m.className='pm';m.title='Mute';m.onchange=()=>jpost('/api/player',{id:p.id,muted:m.checked});d.appendChild(m)}
+   const dl=document.createElement('input');dl.type='number';dl.min=0;dl.max=5000;dl.step=10;dl.className='pd';dl.style.width='5em';dl.placeholder='own';d.appendChild(dl);
+   const set=pairBtn('Set',async()=>{const r=await jpost('/api/player',{id:p.id,delayMs:dl.value===''?null:+dl.value});if(!r.ok)msg('pmsg',r.data.error||'Not set','err')});const own=pairBtn('Own',async()=>{dl.value='';await jpost('/api/player',{id:p.id,delayMs:null})});d.appendChild(set);d.appendChild(own);box.appendChild(d)})}
+ sel.forEach(p=>{const d=box.querySelector('[data-id="'+p.id.replace(/"/g,'\\"')+'"]');if(!d)return;const v=d.querySelector('.pv'),m=d.querySelector('.pm'),dl=d.querySelector('.pd');
+  if(v&&document.activeElement!==v&&p.volume>=0)v.value=p.volume;if(m&&document.activeElement!==m)m.checked=p.muted===1;if(dl&&document.activeElement!==dl)dl.value=p.delayMs>=0?p.delayMs:''})}
 const HOLD={pairing_required:'does not take unpaired servers: pair it with its token or its code',approval_required:'waits for your approval',credential_mismatch:'has lost its pairing: pair it again with its token',pairing_failed:'pairing did not finish: try again'};
 function pairBtn(label,fn,cls){const b=document.createElement('button');b.className='b '+(cls||'alt');b.textContent=label;b.onclick=fn;return b}
 const CODE={wait_device:'Waiting for the device: hold its BOOT button for two seconds.',enter_code:'The device is ready: type its code.',running:'Checking the code…'};

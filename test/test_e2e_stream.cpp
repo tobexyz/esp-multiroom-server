@@ -40,7 +40,7 @@ struct Sink : sp::PlayerSink {
     int starts = 0, clears = 0, ends = 0;
     sp::PcmFormat format;
     std::vector<Chunk> chunks;
-    int volume = -1, muted = -1;
+    int volume = -1, muted = -1, delay = -1, delaySets = 0;
     bool start(const sp::PcmFormat& f) override {
         starts++;
         format = f;
@@ -54,7 +54,10 @@ struct Sink : sp::PlayerSink {
     void end() override { ends++; }
     void setVolume(int p) override { volume = p; }
     void setMuted(bool m) override { muted = m ? 1 : 0; }
-    void setOutputDelayMs(int) override {}
+    void setOutputDelayMs(int ms) override {
+        delay = ms;
+        delaySets++;
+    }
     std::vector<uint8_t> all() const {
         std::vector<uint8_t> out;
         for (const Chunk& c : chunks) out.insert(out.end(), c.data.begin(), c.data.end());
@@ -336,4 +339,48 @@ TEST(e2e_a_dropped_connection_empties_the_queue_and_a_new_one_gets_a_clean_start
     p.feed.setReady(false);
     r.tick(20);  // the stream goes on for the others, nothing is queued for this one
     CHECK(p.queue.empty());
+}
+
+TEST(e2e_a_player_without_a_delay_of_the_operator_is_told_none) {
+    Rig r;
+    Peer& p = r.add();
+    p.step(r.now);
+    CHECK_EQ(p.sink.delaySets, 0);  // the delay that the device has itself is not overwritten
+}
+
+TEST(e2e_the_delay_of_the_operator_reaches_the_player_once_and_again_after_a_new_connection) {
+    Rig r;
+    Peer& p = r.add();
+    p.feed.setDelay(120);
+    p.step(r.now);
+    CHECK_EQ(p.sink.delay, 120);
+    CHECK_EQ(p.sink.delaySets, 1);
+    // a step that has nothing new puts nothing on the wire
+    p.feed.step(*p.server, r.now + 20000);
+    CHECK(p.serverWire.binaries.empty());
+    p.pump();
+    p.feed.setDelay(250);
+    p.step(r.now + 40000);
+    CHECK_EQ(p.sink.delay, 250);
+    CHECK_EQ(p.sink.delaySets, 2);
+    // the connection ends and the player connects again: the value of the operator goes out again (seen on the wire: the role does not repeat a value it holds)
+    p.feed.connectionEnded();
+    p.feed.setReady(true);
+    p.feed.step(*p.server, r.now + 60000);
+    CHECK_EQ(p.serverWire.binaries.size(), (size_t)1);
+    p.pump();
+}
+
+TEST(e2e_taking_the_delay_away_sends_nothing_and_a_new_connection_does_not_send_it_again) {
+    Rig r;
+    Peer& p = r.add();
+    p.feed.setDelay(120);
+    p.step(r.now);
+    p.feed.setDelay(-1);  // the operator went back to the device's own value
+    p.feed.step(*p.server, r.now + 20000);
+    CHECK(p.serverWire.binaries.empty());
+    p.feed.connectionEnded();
+    p.feed.setReady(true);
+    p.feed.step(*p.server, r.now + 40000);
+    CHECK(p.serverWire.binaries.empty());  // nothing is sent for a value that is not set
 }

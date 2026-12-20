@@ -83,7 +83,8 @@ void rescan() { gRescan = true; }
 
 void applySettings() {
     if (gMutex == nullptr) return;
-    std::vector<std::string> chosen = state::settings().players;
+    mr::Settings settings = state::settings();
+    std::vector<std::string> chosen = settings.players;
     kit::Guard g(gMutex);
     for (auto& entry : gLinks) {
         bool in = false;
@@ -107,12 +108,36 @@ void applySettings() {
         }
         auto k = gKnown.find(id);
         if (k != gKnown.end()) link->setAddress(k->second.ip, k->second.port, k->second.path, k->second.name);
+        auto delay = settings.playerDelays.find(id);
+        link->requestDelay(delay == settings.playerDelays.end() ? -1 : delay->second);
         if (!link->enabled()) {
             link->setEnabled(true);
             event_log::add("%s joined the group", id.c_str());
             stream::joinMember(link);  // a stream runs: the player takes part at once
         }
     }
+}
+
+bool setPlayerVolume(const std::string& id, int percent) {
+    if (gMutex == nullptr || percent < 0 || percent > 100) return false;
+    kit::Guard g(gMutex);
+    auto l = gLinks.find(id);
+    if (l == gLinks.end() || !l->second->enabled()) return false;
+    PlayerLink::Status s = l->second->status();
+    if (!s.connected || !s.supportsVolume) return false;
+    l->second->requestVolume(percent);
+    return true;
+}
+
+bool setPlayerMute(const std::string& id, bool muted) {
+    if (gMutex == nullptr) return false;
+    kit::Guard g(gMutex);
+    auto l = gLinks.find(id);
+    if (l == gLinks.end() || !l->second->enabled()) return false;
+    PlayerLink::Status s = l->second->status();
+    if (!s.connected || !s.supportsMute) return false;
+    l->second->requestMute(muted);
+    return true;
 }
 
 void connectedMembers(std::vector<mr::VolumeMember>& members, std::vector<PlayerLink*>& links) {
@@ -138,7 +163,8 @@ void connectedMembers(std::vector<mr::VolumeMember>& members, std::vector<Player
 std::vector<Entry> list() {
     std::vector<Entry> out;
     if (gMutex == nullptr) return out;
-    std::vector<std::string> chosen = state::settings().players;
+    mr::Settings settings = state::settings();
+    std::vector<std::string> chosen = settings.players;
     kit::Guard g(gMutex);
     std::map<std::string, bool> seen;
     auto fill = [&](const std::string& id) {
@@ -153,6 +179,8 @@ std::vector<Entry> list() {
             e.name = id;
         }
         for (const std::string& c : chosen) e.selected = e.selected || c == id;
+        auto delay = settings.playerDelays.find(id);
+        e.delayMs = delay == settings.playerDelays.end() ? -1 : delay->second;
         auto l = gLinks.find(id);
         if (l != gLinks.end()) {
             e.hasLink = true;

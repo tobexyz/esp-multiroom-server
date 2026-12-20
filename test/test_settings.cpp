@@ -134,3 +134,53 @@ TEST(settings_dlna_renderer_is_on_by_default_and_can_be_switched) {
     CHECK(!s.dlna);
     CHECK(s.toJson(false).dump().find("\"dlna\":false") != std::string::npos);
 }
+
+TEST(settings_player_delays_are_off_by_default_and_per_player) {
+    mr::Settings s;
+    CHECK(s.playerDelays.empty());
+    sp::Json patch;
+    sp::Json::parse("{\"playerDelays\":{\"kitchen\":120,\"bath\":0}}", patch);
+    std::string err;
+    CHECK(s.apply(patch, &err));
+    CHECK_EQ(s.playerDelays.size(), (size_t)2);
+    CHECK_EQ(s.playerDelays["kitchen"], 120);
+    CHECK_EQ(s.playerDelays["bath"], 0);  // 0 is a value of the operator, not "none"
+    sp::Json out = s.toJson(true);
+    CHECK_EQ(out.get("playerDelays")->get("kitchen")->asInt(), (int64_t)120);
+    mr::Settings back;
+    CHECK(back.apply(out, &err));
+    CHECK(back.playerDelays == s.playerDelays);
+    // the whole map is replaced by a patch; an empty one takes all values away
+    sp::Json clear;
+    sp::Json::parse("{\"playerDelays\":{}}", clear);
+    CHECK(s.apply(clear, &err));
+    CHECK(s.playerDelays.empty());
+}
+
+TEST(settings_player_delays_are_checked) {
+    const char* bad[] = {"{\"playerDelays\":[]}", "{\"playerDelays\":{\"a\":-1}}", "{\"playerDelays\":{\"a\":5001}}", "{\"playerDelays\":{\"a\":\"x\"}}",
+                         "{\"playerDelays\":{\"\":10}}", "{\"playerDelays\":{\"a1\":1,\"a2\":1,\"a3\":1,\"a4\":1,\"a5\":1,\"a6\":1,\"a7\":1,\"a8\":1,\"a9\":1}}"};
+    for (const char* b : bad) {
+        mr::Settings s;
+        sp::Json patch;
+        sp::Json::parse(b, patch);
+        std::string err;
+        CHECK(!s.apply(patch, &err));
+        CHECK(s.playerDelays.empty());
+        CHECK(!err.empty());
+    }
+}
+
+TEST(settings_autoplay_is_off_by_default) {
+    mr::Settings s;
+    CHECK(!s.autoplay);
+    sp::Json patch;
+    sp::Json::parse("{\"autoplay\":true}", patch);
+    std::string err;
+    CHECK(s.apply(patch, &err));
+    CHECK(s.autoplay);
+    CHECK(s.toJson(true).get("autoplay")->asBool());
+    sp::Json bad;
+    sp::Json::parse("{\"autoplay\":1}", bad);
+    CHECK(!s.apply(bad, &err));
+}

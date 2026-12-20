@@ -12,7 +12,7 @@ add_compile_options(-Wall -Wextra -Wno-unused-parameter)
 
 set(ESP_SENDSPIN_CORE_DIR "" CACHE PATH "A checkout of esp-sendspin-core")
 # the commit of the server role (branch feat/server-role) until the core is tagged; keep it the one platformio.ini has
-set(ESP_SENDSPIN_CORE_TAG "1efad0a5bd337fa1a89f78912bb79aa3640d492d" CACHE STRING "The commit, branch or tag fetched when there is no checkout")
+set(ESP_SENDSPIN_CORE_TAG "da412b1926b6c1cd4310a1421774d8fd89742aa0" CACHE STRING "The commit, branch or tag fetched when there is no checkout")
 if(NOT ESP_SENDSPIN_CORE_DIR AND EXISTS ${CMAKE_SOURCE_DIR}/../esp-sendspin-core/src/json.h)
   set(ESP_SENDSPIN_CORE_DIR ${CMAKE_SOURCE_DIR}/../esp-sendspin-core)
 endif()

@@ -12,7 +12,14 @@ struct Hold {
 
 void PlayerFeed::setReady(bool ready) {
     Hold g(lock_);
+    if (ready && !ready_) delayDirty_ = delay_ >= 0;  // a new connection: the delay of the operator goes out again
     ready_ = ready;
+}
+
+void PlayerFeed::setDelay(int ms) {
+    Hold g(lock_);
+    delay_ = ms < 0 ? -1 : ms > 5000 ? 5000 : ms;
+    delayDirty_ = delay_ >= 0;
 }
 
 void PlayerFeed::connectionEnded() {
@@ -75,13 +82,16 @@ PlayerFeed::Stats PlayerFeed::stats() {
 
 void PlayerFeed::step(sp::ServerSession& session, int64_t nowMicros) {
     // the volume and the mute that the group (a controller) asked for
-    int volume = -1, mute = -1;
+    int volume = -1, mute = -1, delay = -1;
     {
         Hold g(lock_);
         volume = pendingVolume_;
         mute = pendingMute_;
         pendingVolume_ = pendingMute_ = -1;
+        if (delayDirty_) delay = delay_;
+        delayDirty_ = false;
     }
+    if (delay >= 0) session.sendOutputDelay(delay);
     if (volume >= 0) session.sendVolume(volume);
     if (mute >= 0) session.sendMute(mute != 0);
 

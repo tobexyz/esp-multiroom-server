@@ -41,6 +41,8 @@ public:
     /// The group volume moved this player: the command goes out in a moment.
     void requestVolume(int percent);
     void requestMute(bool muted);
+    /// The output delay of the operator for this player (0 to 5000 ms; -1: none, the player keeps its own).
+    void requestDelay(int ms);
     /// In the group or not; a link that is not enabled disconnects.
     void setEnabled(bool enabled);
     bool enabled() const { return enabled_; }

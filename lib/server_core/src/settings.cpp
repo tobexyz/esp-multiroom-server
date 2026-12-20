@@ -59,6 +59,23 @@ bool Settings::apply(const sp::Json& patch, std::string* error) {
         }
         next.players = list;
     }
+    if ((v = patch.get("playerDelays")) != nullptr) {
+        if (!v->isObject() || v->size() > 8) return fail("playerDelays must be an object of at most 8 players");
+        std::map<std::string, int> delays;
+        for (size_t i = 0; i < v->size(); i++) {
+            const std::string& key = v->keyAt(i);
+            const sp::Json& d = v->valueAt(i);
+            if (key.empty() || key.size() > 63) return fail("a player id must have 1 to 63 characters");
+            if (!d.isInt() || d.asInt() < 0 || d.asInt() > 5000) return fail("the delay of a player must be 0 to 5000 ms");
+            delays[key] = (int)d.asInt();
+        }
+        if (delays.size() > 8) return fail("playerDelays must be an object of at most 8 players");
+        next.playerDelays = delays;
+    }
+    if ((v = patch.get("autoplay")) != nullptr) {
+        if (!v->isBool()) return fail("autoplay must be true or false");
+        next.autoplay = v->asBool();
+    }
     if ((v = patch.get("localOutput")) != nullptr) {
         if (!v->isBool()) return fail("localOutput must be true or false");
         next.localOutput = v->asBool();
@@ -95,6 +112,10 @@ sp::Json Settings::toJson(bool secrets) const {
     sp::Json list = sp::Json::array();
     for (const std::string& id : players) list.push(sp::Json::string(id));
     j.set("players", list);
+    sp::Json delays = sp::Json::object();
+    for (const auto& d : playerDelays) delays.set(d.first.c_str(), sp::Json::integer(d.second));
+    j.set("playerDelays", delays);
+    j.set("autoplay", sp::Json::boolean(autoplay));
     j.set("localOutput", sp::Json::boolean(localOutput));
     j.set("output", sp::Json::string(output));
     j.set("volume", sp::Json::integer(volume));

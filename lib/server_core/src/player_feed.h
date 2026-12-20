@@ -46,6 +46,9 @@ public:
 
     void requestVolume(int percent);
     void requestMute(bool muted);
+    /// The output delay of this player that the operator chose (0 to 5000 ms), -1: none, the player keeps its own. It goes out with the next step and again after each
+    /// new connection, as long as it is set.
+    void setDelay(int ms);
 
     /// Call from the task of the link while its session is active: the volume and mute, the commands of the stream in the order of the engine, a join, and the chunks
     /// that can still be played (the ones that wait are sent as far as the player's buffer takes them).
@@ -64,6 +67,8 @@ private:
     bool cmdEnd_ = false;
     int pendingVolume_ = -1;
     int pendingMute_ = -1;
+    int delay_ = -1;
+    bool delayDirty_ = false;
     sp::PcmFormat format_;
     uint32_t chunks_ = 0;
     uint32_t late_ = 0;

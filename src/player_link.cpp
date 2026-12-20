@@ -1,5 +1,7 @@
 #include "player_link.h"
 
+#include "backoff.h"
+
 #include <WiFi.h>
 #include <esp_heap_caps.h>
 #include <esp_system.h>
@@ -61,6 +63,8 @@ void PlayerLink::requestVolume(int percent) { feed_->requestVolume(percent); }
 
 void PlayerLink::requestMute(bool muted) { feed_->requestMute(muted); }
 
+void PlayerLink::requestDelay(int ms) { feed_->setDelay(ms); }
+
 PlayerLink::Status PlayerLink::status() {
     mr::PlayerFeed::Stats f = feed_->stats();
     kit::Guard g(mutex_);
@@ -88,21 +92,24 @@ void PlayerLink::onClear() { feed_->onClear(); }
 void PlayerLink::onEnd() { feed_->onEnd(); }
 
 void PlayerLink::run() {
-    int backoff = 2;
+    mr::Backoff backoff;
     for (;;) {
         if (!enabled_) {
             setState("not in the group");
+            backoff.reset();
             vTaskDelay(pdMS_TO_TICKS(300));
             continue;
         }
         IPAddress ip;
         uint16_t port;
         std::string path;
+        uint32_t version;
         {
             kit::Guard g(mutex_);
             ip = ip_;
             port = port_;
             path = path_;
+            version = addressVersion_;
         }
         if (ip == IPAddress((uint32_t)0)) {
             setState("waiting for the address");
@@ -112,18 +119,25 @@ void PlayerLink::run() {
         WiFiClient client;
         client.setTimeout(2);
         setState("connecting");
-        if (!client.connect(ip, port, 4000)) {
+        bool wasGood = false;
+        if (client.connect(ip, port, 4000)) {
+            client.setNoDelay(true);
+            wasGood = serve(client);
+            client.stop();
+            setState("waiting to connect again");
+        } else {
             setState("waiting to connect again", "cannot connect to " + std::string(ip.toString().c_str()));
-            for (int i = 0; i < backoff * 10 && enabled_; i++) vTaskDelay(pdMS_TO_TICKS(100));
-            backoff = backoff < 16 ? backoff * 2 : 16;
-            continue;
         }
-        client.setNoDelay(true);
-        bool wasGood = serve(client);
-        client.stop();
-        backoff = wasGood ? 2 : (backoff < 16 ? backoff * 2 : 16);
-        setState("waiting to connect again");
-        for (int i = 0; i < backoff * 10 && enabled_; i++) vTaskDelay(pdMS_TO_TICKS(100));
+        if (wasGood) backoff.reset();  // it worked for a while: the next try is soon
+        int wait = backoff.nextWaitSeconds();
+        // the wait ends early when the group no longer wants this player or the search found it at another address (it is back, or moved)
+        for (int i = 0; i < wait * 10 && enabled_; i++) {
+            if (addressVersion_ != version) {
+                backoff.reset();
+                break;
+            }
+            vTaskDelay(pdMS_TO_TICKS(100));
+        }
     }
 }
 

@@ -81,11 +81,16 @@ void handleStatus() {
         p.set("address", sp::Json::string(e.address));
         p.set("found", sp::Json::boolean(e.found));
         p.set("selected", sp::Json::boolean(e.selected));
+        p.set("delayMs", sp::Json::integer(e.delayMs));
         if (e.hasLink) {
             p.set("state", sp::Json::string(e.link.state));
             p.set("error", sp::Json::string(e.link.error));
             p.set("streaming", sp::Json::boolean(e.link.streaming));
             p.set("volume", sp::Json::integer(e.link.volume));
+            p.set("muted", sp::Json::integer(e.link.muted));
+            p.set("supportsVolume", sp::Json::boolean(e.link.supportsVolume));
+            p.set("supportsMute", sp::Json::boolean(e.link.supportsMute));
+            p.set("connected", sp::Json::boolean(e.link.connected));
             p.set("chunks", sp::Json::integer(e.link.chunks));
             p.set("late", sp::Json::integer(e.link.late));
             p.set("dropped", sp::Json::integer(e.link.dropped));
@@ -266,6 +271,38 @@ void handlePairingCode() {
 void handlePairingApprove() { handlePairingClient(false); }
 void handlePairingUnpair() { handlePairingClient(true); }
 
+// The volume, the mute and the output delay of one player: {id, volume?, muted?, delayMs?} (delayMs null: back to the player's own value).
+void handlePlayer() {
+    if (!authorized()) return;
+    sp::Json body;
+    if (!readBody(body) || !body.isObject()) return sendError(400, "the body is not a JSON object");
+    const sp::Json* id = body.get("id");
+    if (id == nullptr || !id->isString() || id->asString().empty()) return sendError(400, "no player");
+    const sp::Json* volume = body.get("volume");
+    const sp::Json* muted = body.get("muted");
+    const sp::Json* delay = body.get("delayMs");
+    if (volume != nullptr && (!volume->isInt() || !players::setPlayerVolume(id->asString(), (int)volume->asInt()))) return sendError(409, "the player does not take a volume now");
+    if (muted != nullptr && (!muted->isBool() || !players::setPlayerMute(id->asString(), muted->asBool()))) return sendError(409, "the player does not take a mute now");
+    if (body.has("delayMs")) {
+        sp::Json map = sp::Json::object();
+        for (const auto& d : state::settings().playerDelays) {
+            if (d.first != id->asString()) map.set(d.first, sp::Json::integer(d.second));
+        }
+        if (delay != nullptr && !delay->isNull()) {
+            if (!delay->isInt()) return sendError(400, "the delay must be a number of milliseconds");
+            map.set(id->asString(), *delay);
+        }
+        sp::Json patch = sp::Json::object();
+        patch.set("playerDelays", map);
+        std::string error;
+        if (!state::changeSettings(patch, &error)) return sendError(400, error.c_str());
+        players::applySettings();  // the link takes the new delay
+    }
+    sp::Json j = sp::Json::object();
+    j.set("ok", sp::Json::boolean(true));
+    sendJson(200, j);
+}
+
 void handleScan() {
     if (!authorized()) return;
     players::rescan();
@@ -286,6 +323,7 @@ void begin() {
     server().on("/api/play", HTTP_POST, handlePlay);
     server().on("/api/stop", HTTP_POST, handleStop);
     server().on("/api/players/scan", HTTP_POST, handleScan);
+    server().on("/api/player", HTTP_POST, handlePlayer);
     server().on("/api/pairing", HTTP_GET, handlePairingList);
     server().on("/api/pairing/token", HTTP_POST, handlePairingToken);
     server().on("/api/pairing/approve", HTTP_POST, handlePairingApprove);
