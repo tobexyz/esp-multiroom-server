@@ -124,4 +124,8 @@ sp::Json Settings::toJson(bool secrets) const {
     return j;
 }
 
+bool shouldAutoplay(const Settings& settings, bool onNetwork, bool alreadyStarted) {
+    return settings.autoplay && !settings.inputUrl.empty() && onNetwork && !alreadyStarted;
+}
+
 }  // namespace mr

@@ -10,6 +10,7 @@
 #include "input_task.h"
 #include "local_output.h"
 #include "players.h"
+#include "settings.h"
 #include "stream.h"
 #include "kit_config.h"
 #include "state.h"
@@ -40,7 +41,16 @@ void configureKit() {
             MDNS.addServiceTxt("sendspin-server", "tcp", "name", state::settings().deviceName.c_str());
         }
     };
-    hooks.onNetworkReady = [] { controller_server::start(); };
+    hooks.onNetworkReady = [] {
+        controller_server::start();
+        // after a restart the input plays again if the user wants it (once: a stop stays a stop)
+        static bool autoplayed = false;
+        if (mr::shouldAutoplay(state::settings(), !wifi_manager::accessPointActive(), autoplayed)) {
+            autoplayed = true;
+            event_log::add("autoplay: %s", state::settings().inputUrl.c_str());
+            input_task::play();
+        }
+    };
     hooks.busy = [] { return input_task::active(); };  // while it plays the Wi-Fi does not move to another access point
     kit::begin(config, hooks);
 }

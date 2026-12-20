@@ -45,4 +45,8 @@ struct Settings {
     static bool validOutput(const std::string& output);
 };
 
+/// Whether the input starts by itself now: the user switched autoplay on, there is an address, the device is on a network (not on its own setup network) and it has not started
+/// since the restart (a stop by the user stays a stop).
+bool shouldAutoplay(const Settings& settings, bool onNetwork, bool alreadyStarted);
+
 }  // namespace mr

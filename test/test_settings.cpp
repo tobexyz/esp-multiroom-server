@@ -184,3 +184,15 @@ TEST(settings_autoplay_is_off_by_default) {
     sp::Json::parse("{\"autoplay\":1}", bad);
     CHECK(!s.apply(bad, &err));
 }
+
+TEST(settings_autoplay_starts_once_on_the_network_of_the_user_when_there_is_an_address) {
+    mr::Settings s;
+    s.inputUrl = "http://radio.example.com/stream.mp3";
+    CHECK(!mr::shouldAutoplay(s, true, false));  // off by default
+    s.autoplay = true;
+    CHECK(mr::shouldAutoplay(s, true, false));
+    CHECK(!mr::shouldAutoplay(s, false, false));  // on the setup network of the device there is no radio
+    CHECK(!mr::shouldAutoplay(s, true, true));    // only once per start: a stop by the user stays a stop
+    s.inputUrl.clear();
+    CHECK(!mr::shouldAutoplay(s, true, false));
+}

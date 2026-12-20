@@ -10,6 +10,7 @@
 static const char kServerNav[] PROGMEM = R"HTML(<button data-t="status" class="on">Status</button><button data-t="stream">Stream</button><button data-t="audio">Audio</button><button data-t="pairing">Pairing</button>)HTML";
 
 static const char kServerSections[] PROGMEM = R"HTML(<section id="status" class="on">
+ <div class="msg err" id="nopw" style="display:none"></div>
  <div class="card"><h2>Input</h2><div id="inp"></div></div>
  <div class="card"><h2>DLNA renderer</h2><div id="dl"></div></div>
  <div class="card"><h2>Players</h2><div id="pl"></div></div>
@@ -22,6 +23,7 @@ static const char kServerSections[] PROGMEM = R"HTML(<section id="status" class=
   <div class="row"><label for="url">Address</label><input id="url" type="text" maxlength="300" autocapitalize="off" autocomplete="off" placeholder="http://radio.example.com:8000/stream.wav"></div>
   <div class="row"><label></label><button class="b" id="play">Save and play</button><button class="b alt" id="stop">Stop</button></div>
   <div class="msg" id="imsg"></div>
+  <div class="row"><label for="autoplay">Play again after a restart</label><input id="autoplay" type="checkbox"></div>
   <div class="row"><label for="httpsInsecure">Do not check https</label><input id="httpsInsecure" type="checkbox"></div>
   <small>For https addresses the certificate of the server is checked against the usual list of roots. Tick this only for a server that has a certificate of its own (and you trust).</small>
   <small>An http:// or https:// address of an MP3 stream (internet radio), of a playlist (.m3u or .pls) that names one, of a WAV or FLAC stream or of raw PCM (audio/L16). Other sample rates are converted to 44.1 or 48 kHz, mono is played on both channels. HLS (segments of AAC) is not supported.</small></div>
@@ -87,9 +89,10 @@ function fillAudio(s){AF.forEach(k=>{const e=$(k);if(!e||document.activeElement=
 AF.forEach(k=>{const e=$(k);e.oninput=e.onchange=()=>{const v=e.type==='checkbox'?e.checked:(e.type==='range'||e.type==='number')?+e.value:e.value;const o=e.nextElementSibling;if(o&&o.tagName==='OUTPUT')o.textContent=v;pend[k]=v;clearTimeout(timer);timer=setTimeout(saveAudio,300)}});
 async function saveAudio(){const p=pend;pend={};const r=await jpost('/api/settings',p);if(r.ok){msg('amsg','Saved','ok');fill(r.data.settings)}else msg('amsg',r.data.error||'Not saved','err')}
 [['tl','left'],['tb','both'],['tr','right']].forEach(([id,channel])=>$(id).onclick=async()=>{const r=await jpost('/api/tone',{channel});msg('amsg',r.ok?'Playing the test tone':(r.data.error||'No tone'),r.ok?'ok':'err')});
-function fill(s){S=s;const n=$('deviceName'),u=$('url'),c=$('controller');if(c)c.checked=!!s.controller;const dn=$('dlna');if(dn&&document.activeElement!==dn)dn.checked=s.dlna!==false;const hi=$('httpsInsecure');if(hi&&document.activeElement!==hi)hi.checked=!!s.httpsInsecure;fillAudio(s);if(n&&document.activeElement!==n)n.value=s.deviceName;if(u&&document.activeElement!==u)u.value=s.inputUrl||'';$('title').textContent=s.deviceName}
+function fill(s){S=s;const np=$('nopw');if(np){np.style.display=s.hasPassword?'none':'';np.textContent='The web page of this device has no password: anyone on the network can change the settings and play. Set one in the System tab.'+(s.dlna!==false?' The DLNA renderer has no password in any case (UPnP has none): switch it off in the System tab if you do not want other devices to play through this one.':'')}const n=$('deviceName'),u=$('url'),c=$('controller');if(c)c.checked=!!s.controller;const dn=$('dlna');if(dn&&document.activeElement!==dn)dn.checked=s.dlna!==false;const ap=$('autoplay');if(ap&&document.activeElement!==ap)ap.checked=!!s.autoplay;const hi=$('httpsInsecure');if(hi&&document.activeElement!==hi)hi.checked=!!s.httpsInsecure;fillAudio(s);if(n&&document.activeElement!==n)n.value=s.deviceName;if(u&&document.activeElement!==u)u.value=s.inputUrl||'';$('title').textContent=s.deviceName}
 $('dsave').onclick=async()=>{const p={deviceName:$('deviceName').value,controller:$('controller').checked,dlna:$('dlna').checked};if($('webPassword').value)p.webPassword=$('webPassword').value;const r=await jpost('/api/settings',p);if(r.ok){msg('dmsg',r.data.needsRestart?'Saved. Restart for the new name.':'Saved','ok');$('webPassword').value='';fill(r.data.settings);if(p.webPassword)setTimeout(()=>location.reload(),800)}else msg('dmsg',r.data.error||'Not saved','err')};
 $('dclear').onclick=async()=>{const r=await jpost('/api/settings',{webPassword:''});msg('dmsg',r.ok?'The web UI is open now':(r.data.error||'Not saved'),r.ok?'ok':'err');if(r.ok)fill(r.data.settings)};
+$('autoplay').onchange=async()=>{const w=await jpost('/api/settings',{autoplay:$('autoplay').checked});if(w.ok)fill(w.data.settings);else msg('imsg',w.data.error||'Not saved','err')};
 $('play').onclick=async()=>{const u=$('url').value.trim();const hv=$('httpsInsecure').checked;if(u!==(S.inputUrl||'')||hv!==!!S.httpsInsecure){const w=await jpost('/api/settings',{inputUrl:u,httpsInsecure:hv});if(!w.ok){msg('imsg',w.data.error||'Not saved','err');return}fill(w.data.settings)}const r=await jpost('/api/play');msg('imsg',r.ok?'Starting...':(r.data.error||'Cannot start'),r.ok?'ok':'err')};
 $('stop').onclick=async()=>{await jpost('/api/stop');msg('imsg','Stopped','ok')};
 $('rescan').onclick=async()=>{await jpost('/api/players/scan');msg('pmsg','Searching...','ok')};
