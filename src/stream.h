@@ -15,6 +15,8 @@ mr::ByteRing& ring();
 
 /// The members of the group get the chunks.
 void addMember(mr::ChunkMember* member);
+/// A member that was added while a stream runs takes part from now on (its start and the chunks that follow).
+void joinMember(mr::ChunkMember* member);
 /// The format of the audio in the ring (a change ends the stream that runs).
 void setFormat(const sp::PcmFormat& format);
 /// Ends the stream and drops the audio in the ring.

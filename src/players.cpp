@@ -110,8 +110,7 @@ void applySettings() {
         if (!link->enabled()) {
             link->setEnabled(true);
             event_log::add("%s joined the group", id.c_str());
-            sp::PcmFormat format;
-            if (stream::currentFormat(format)) link->joinStream(format);  // a stream runs: the player takes part at once
+            stream::joinMember(link);  // a stream runs: the player takes part at once
         }
     }
 }

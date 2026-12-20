@@ -36,3 +36,5 @@ Rules: tests first; the pure parts are tested on the computer; the firmware buil
 ## YAACC
 
 - [ ] Y1. Nothing for play/pause/volume (the controller card exists). Later: a link to the web UI from the card of this server.
+
+- [x] E1. End-to-end test on the computer (2026-12-20, branch feat/e2e-stream-test): ring -> `StreamEngine` -> `PlayerFeed` (new, pure: the part of `PlayerLink` between the engine and the session) -> `ServerSession` -> the real client `Session` with `PlayerRole` over a simulated wire, 10 tests (complete and in order, a 20 ms grid, two players the same chunks, late join, end, stall and restart, small buffer, late chunks, volume and mute, dropped connection). **Found on the way: a player (or the local speaker) that was added while a stream ran got the start but no chunks, because the engine only gave chunks to the members that were active when the stream started; `StreamEngine::joinMember` fixes it** (3 engine tests).

@@ -1,0 +1,73 @@
+// What stands between the stream engine and the server session of one player: the engine hands over the commands of the stream (start, clear, end) and the chunks
+// (timestamp and PCM) from its own task; the task of the link takes them in {@link #step()} and gives them to the session. A queue of equal slots holds the chunks
+// (the oldest is dropped when the player is slow), a chunk that can no longer be played in time is not sent, a player that joins a running stream starts at once, and
+// the volume and the mute of the group wait here until the link sends them. Plain C++: the two tasks are kept apart by the {@link FeedLock} of the owner.
+#pragma once
+#include <cstdint>
+#include <string>
+
+#include "chunk_queue.h"
+#include "server_session.h"
+#include "stream_engine.h"
+
+namespace mr {
+
+/// The mutex of the owner (a no-op in the tests on the computer).
+class FeedLock {
+public:
+    virtual ~FeedLock() {}
+    virtual void lock() = 0;
+    virtual void unlock() = 0;
+};
+
+class PlayerFeed : public ChunkMember {
+public:
+    struct Stats {
+        uint32_t chunks = 0;    // sent to the player
+        uint32_t late = 0;      // not sent: no longer in time
+        uint64_t dropped = 0;   // dropped from the queue because the player could not keep up
+        std::string error;      // why the player does not take the stream (empty: it does)
+    };
+
+    PlayerFeed(ChunkQueue& queue, FeedLock& lock) : queue_(queue), lock_(lock) {}
+
+    /// A feed that is not enabled refuses every stream (the player is not in the group).
+    void setEnabled(bool enabled) { enabled_ = enabled; }
+    /// The session of the player is active: chunks are kept only then (before, they would only be late).
+    void setReady(bool ready);
+    /// The connection ended: the queue is emptied.
+    void connectionEnded();
+
+    // ChunkMember: called from the task of the engine
+    bool onStart(const sp::PcmFormat& format) override;
+    void onChunk(int64_t timestampMicros, const uint8_t* pcm, size_t len) override;
+    void onClear() override;
+    void onEnd() override;
+
+    void requestVolume(int percent);
+    void requestMute(bool muted);
+
+    /// Call from the task of the link while its session is active: the volume and mute, the commands of the stream in the order of the engine, a join, and the chunks
+    /// that can still be played (the ones that wait are sent as far as the player's buffer takes them).
+    void step(sp::ServerSession& session, int64_t nowMicros);
+
+    Stats stats();
+
+private:
+    ChunkQueue& queue_;
+    FeedLock& lock_;
+    bool enabled_ = false;
+    bool ready_ = false;
+    bool wantStream_ = false;   // a stream runs and this player takes part
+    bool streamStart_ = false;  // a start to tell the player
+    bool cmdClear_ = false;
+    bool cmdEnd_ = false;
+    int pendingVolume_ = -1;
+    int pendingMute_ = -1;
+    sp::PcmFormat format_;
+    uint32_t chunks_ = 0;
+    uint32_t late_ = 0;
+    std::string error_;
+};
+
+}  // namespace mr

@@ -8,6 +8,7 @@
 #include <string>
 
 #include "chunk_queue.h"
+#include "player_feed.h"
 #include "stream_engine.h"
 
 class PlayerLink : public mr::ChunkMember {
@@ -37,8 +38,6 @@ public:
     void begin();
     /// The address of the player as the last search found it.
     void setAddress(const IPAddress& ip, uint16_t port, const std::string& path, const std::string& announcedName);
-    /// The player joins a stream that runs: it starts at once and gets the chunks from now on.
-    void joinStream(const sp::PcmFormat& format);
     /// The group volume moved this player: the command goes out in a moment.
     void requestVolume(int percent);
     void requestMute(bool muted);
@@ -70,13 +69,17 @@ private:
     std::string path_ = "/sendspin";
     std::string announcedName_;
     mr::ChunkQueue* queue_ = nullptr;
-    bool ready_ = false;       // the session is active: chunks are kept only then (before, they would only be late)
-    bool wantStream_ = false;  // a stream is running and this link takes part
-    bool streamStart_ = false; // a start to tell the player
-    bool cmdClear_ = false;
-    bool cmdEnd_ = false;
-    int pendingVolume_ = -1;
-    int pendingMute_ = -1;
-    sp::PcmFormat format_;
+    /// The mutex of the feed (the engine's task and this link's task meet there); not mutex_, so that the two never nest.
+    class FeedMutex : public mr::FeedLock {
+    public:
+        FeedMutex() : handle_(xSemaphoreCreateMutex()) {}
+        void lock() override { xSemaphoreTake(handle_, portMAX_DELAY); }
+        void unlock() override { xSemaphoreGive(handle_); }
+
+    private:
+        SemaphoreHandle_t handle_;
+    };
+    FeedMutex feedLock_;
+    mr::PlayerFeed* feed_ = nullptr;  // the commands of the stream, the chunks, volume and mute (see player_feed.h)
     Status status_;
 };

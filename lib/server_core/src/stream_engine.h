@@ -39,6 +39,9 @@ public:
 
     void addMember(ChunkMember* member) { members_.push_back(Slot{member, false}); }
     void removeMember(ChunkMember* member);
+    /// A member that was added after the stream started takes part from now on: it gets the start (with the format that runs) and the chunks that follow, on the
+    /// same timeline as the others. Nothing happens if no stream runs (the member starts with the next one).
+    void joinMember(ChunkMember* member);
 
     /// The format of the audio that the ring holds. A different one ends the running stream and drops what is in the ring.
     void setFormat(const sp::PcmFormat& format);

@@ -171,3 +171,61 @@ TEST(engine_restarts_when_the_format_changes) {
     CHECK_EQ(m.clears, 1);
     CHECK_EQ(ring.size(), (size_t)0);  // the audio of the old format is gone
 }
+
+TEST(engine_a_member_that_joins_a_running_stream_gets_the_chunks_from_then_on) {
+    mr::ByteRing ring(1 << 20);
+    mr::StreamEngine e(ring, config());
+    Member first;
+    e.addMember(&first);
+    e.setFormat(sp::PcmFormat{48000, 2, 16});
+    fillRing(ring, 20);
+    e.tick(1000000);
+    e.tick(1100000);
+    CHECK(e.running());
+    CHECK(first.chunks.size() > 0);
+    Member late;
+    e.addMember(&late);
+    e.joinMember(&late);  // the stream runs: the member starts now
+    CHECK_EQ(late.starts, 1);
+    CHECK_EQ(late.format.sampleRate, 48000);
+    fillRing(ring, 20);
+    e.tick(1300000);
+    CHECK(late.chunks.size() > 0);
+    // the same grid as the first one: the timestamps of the late member are timestamps the first one got too
+    for (const auto& c : late.chunks) {
+        bool same = false;
+        for (const auto& f : first.chunks) same = same || f.timestamp == c.timestamp;
+        CHECK(same);
+    }
+}
+
+TEST(engine_a_member_that_joins_while_nothing_runs_waits_for_the_next_start) {
+    mr::ByteRing ring(1 << 20);
+    mr::StreamEngine e(ring, config());
+    Member m;
+    e.addMember(&m);
+    e.joinMember(&m);  // no stream: nothing to join
+    CHECK_EQ(m.starts, 0);
+    e.setFormat(sp::PcmFormat{48000, 2, 16});
+    fillRing(ring, 10);
+    e.tick(1000000);
+    CHECK_EQ(m.starts, 1);
+}
+
+TEST(engine_a_member_that_refuses_the_format_when_it_joins_gets_no_chunks) {
+    mr::ByteRing ring(1 << 20);
+    mr::StreamEngine e(ring, config());
+    Member a;
+    e.addMember(&a);
+    e.setFormat(sp::PcmFormat{48000, 2, 16});
+    fillRing(ring, 20);
+    e.tick(1000000);
+    Member refuses;
+    refuses.accept = false;
+    e.addMember(&refuses);
+    e.joinMember(&refuses);
+    CHECK_EQ(refuses.starts, 1);
+    fillRing(ring, 20);
+    e.tick(1300000);
+    CHECK(refuses.chunks.empty());
+}

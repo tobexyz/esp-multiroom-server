@@ -59,6 +59,12 @@ void addMember(mr::ChunkMember* member) {
     gEngine->addMember(member);
 }
 
+void joinMember(mr::ChunkMember* member) {
+    if (gEngine == nullptr) return;
+    kit::Guard g(gMutex);
+    gEngine->joinMember(member);
+}
+
 void setFormat(const sp::PcmFormat& format) {
     if (gEngine == nullptr) return;
     kit::Guard g(gMutex);

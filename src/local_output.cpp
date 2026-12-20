@@ -51,7 +51,9 @@ void begin() {
 }
 
 void applySettings() {
-    if (gSink != nullptr) gSink->setOutputDelayMs(state::settings().outputDelayMs);
+    if (gSink == nullptr) return;
+    gSink->setOutputDelayMs(state::settings().outputDelayMs);
+    stream::joinMember(&gMember);  // the speaker was ticked while a stream runs: it takes part from now on (nothing happens if it already does)
 }
 
 bool enabled() { return gSink != nullptr && audio_out::ready() && state::settings().localOutput; }

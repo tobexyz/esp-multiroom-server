@@ -36,6 +36,7 @@ PlayerLink::PlayerLink(const std::string& id) : id_(id) {
     uint8_t* memory = (uint8_t*)heap_caps_malloc(kQueueSlots * kSlotBytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     queue_ = new mr::ChunkQueue(kQueueSlots, kSlotBytes, memory);
     if (memory == nullptr) queue_ = new mr::ChunkQueue(kQueueSlots, kSlotBytes);  // its own memory in the heap
+    feed_ = new mr::PlayerFeed(*queue_, feedLock_);
 }
 
 void PlayerLink::begin() { xTaskCreate(trampoline, "link", 16384, this, 4, nullptr); }
@@ -50,30 +51,24 @@ void PlayerLink::setAddress(const IPAddress& ip, uint16_t port, const std::strin
     if (status_.name.empty()) status_.name = announcedName;
 }
 
-void PlayerLink::setEnabled(bool enabled) { enabled_ = enabled; }
-
-void PlayerLink::requestVolume(int percent) {
-    kit::Guard g(mutex_);
-    pendingVolume_ = percent;
+void PlayerLink::setEnabled(bool enabled) {
+    enabled_ = enabled;
+    feed_->setEnabled(enabled);
 }
 
-void PlayerLink::requestMute(bool muted) {
-    kit::Guard g(mutex_);
-    pendingMute_ = muted ? 1 : 0;
-}
+void PlayerLink::requestVolume(int percent) { feed_->requestVolume(percent); }
 
-void PlayerLink::joinStream(const sp::PcmFormat& format) {
-    kit::Guard g(mutex_);
-    format_ = format;
-    wantStream_ = true;
-    streamStart_ = true;
-}
+void PlayerLink::requestMute(bool muted) { feed_->requestMute(muted); }
 
 PlayerLink::Status PlayerLink::status() {
+    mr::PlayerFeed::Stats f = feed_->stats();
     kit::Guard g(mutex_);
     Status s = status_;
     s.enabled = enabled_;
-    s.dropped = (uint32_t)queue_->dropped();
+    s.dropped = (uint32_t)f.dropped;
+    s.chunks = f.chunks;
+    s.late = f.late;
+    if (!f.error.empty() && s.error.empty()) s.error = f.error;
     return s;
 }
 
@@ -83,36 +78,13 @@ void PlayerLink::setState(const char* state, const std::string& error) {
     if (!error.empty()) status_.error = error;
 }
 
-bool PlayerLink::onStart(const sp::PcmFormat& format) {
-    if (!enabled_) return false;
-    kit::Guard g(mutex_);
-    format_ = format;
-    wantStream_ = true;
-    streamStart_ = true;
-    cmdClear_ = false;
-    queue_->clear();
-    return true;
-}
+bool PlayerLink::onStart(const sp::PcmFormat& format) { return feed_->onStart(format); }
 
-void PlayerLink::onChunk(int64_t timestampMicros, const uint8_t* pcm, size_t len) {
-    kit::Guard g(mutex_);
-    if (!wantStream_ || !ready_) return;  // a player that is not connected yet: the chunks would be late, they are not counted as dropped
-    queue_->push(timestampMicros, pcm, len);
-}
+void PlayerLink::onChunk(int64_t timestampMicros, const uint8_t* pcm, size_t len) { feed_->onChunk(timestampMicros, pcm, len); }
 
-void PlayerLink::onClear() {
-    kit::Guard g(mutex_);
-    cmdClear_ = true;
-    wantStream_ = false;
-    queue_->clear();
-}
+void PlayerLink::onClear() { feed_->onClear(); }
 
-void PlayerLink::onEnd() {
-    kit::Guard g(mutex_);
-    cmdEnd_ = true;
-    wantStream_ = false;
-    queue_->clear();
-}
+void PlayerLink::onEnd() { feed_->onEnd(); }
 
 void PlayerLink::run() {
     int backoff = 2;
@@ -228,76 +200,12 @@ bool PlayerLink::serve(WiFiClient& client) {
                 announced = true;
                 good = true;
                 setState("ready");
+                feed_->setReady(true);
                 kit::Guard g(mutex_);
-                ready_ = true;
                 status_.name = session.client().name.empty() ? announcedName_ : session.client().name;
                 event_log::add("%s: ready (%s)", id_.c_str(), session.client().productName.c_str());
             }
-            // the volume and the mute that the group (a controller) asked for
-            int volume = -1, mute = -1;
-            {
-                kit::Guard g(mutex_);
-                volume = pendingVolume_;
-                mute = pendingMute_;
-                pendingVolume_ = pendingMute_ = -1;
-            }
-            if (volume >= 0) session.sendVolume(volume);
-            if (mute >= 0) session.sendMute(mute != 0);
-            // the commands of the stream, in the order of the engine
-            bool start = false, clear = false, end = false;
-            sp::PcmFormat format;
-            {
-                kit::Guard g(mutex_);
-                start = streamStart_;
-                clear = cmdClear_;
-                end = cmdEnd_;
-                streamStart_ = cmdClear_ = cmdEnd_ = false;
-                format = format_;
-            }
-            if (end || clear) {
-                if (end) session.endStream();
-                else session.clearStream(false, 0);
-            }
-            if (start) {
-                bool ok = session.startStream(sp::OfferedFormat{"pcm", format});
-                if (!ok) {
-                    event_log::add("%s: does not take %d Hz PCM", id_.c_str(), format.sampleRate);
-                    kit::Guard g(mutex_);
-                    wantStream_ = false;
-                    status_.error = "the player does not take this format";
-                }
-            }
-            // a player that joined while a stream runs: it starts at once and gets the chunks from now on
-            bool joined = false;
-            {
-                kit::Guard g(mutex_);
-                joined = wantStream_ && !session.streaming();
-                format = format_;
-            }
-            if (joined && !start) session.startStream(sp::OfferedFormat{"pcm", format});
-
-            // the chunks: only those that can still be played
-            for (int i = 0; i < 8; i++) {
-                int64_t ts = 0;
-                std::vector<uint8_t> copy;
-                {
-                    kit::Guard g(mutex_);
-                    const mr::ChunkQueue::Item* item = queue_->front();
-                    if (item == nullptr) break;
-                    ts = item->timestamp;
-                    copy.assign(item->data, item->data + item->length);
-                }
-                if (!session.streaming() || ts <= esp_timer_get_time()) {  // too late to play
-                    kit::Guard g(mutex_);
-                    queue_->pop();
-                    if (session.streaming()) status_.late++;
-                    continue;
-                }
-                if (!session.sendChunk(ts, copy.data(), copy.size())) break;  // the player's buffer is full: again in a moment
-                kit::Guard g(mutex_);
-                queue_->pop();
-                status_.chunks++;
-            }
+            feed_->step(session, esp_timer_get_time());  // the volume and mute, the commands of the stream, the chunks
         }
         if (millis() - lastPublish > 500) {
             lastPublish = millis();
@@ -326,9 +234,8 @@ bool PlayerLink::serve(WiFiClient& client) {
     std::string why = session.closed() ? session.closeReason() : (!client.connected() ? "the player closed the connection" : hooks.failed() ? "the player does not read" : "left the group");
     session.onDisconnected();
     event_log::add("%s: connection ended (%s)", id_.c_str(), why.c_str());
+    feed_->connectionEnded();
     kit::Guard g(mutex_);
-    ready_ = false;
-    queue_->clear();
     status_.connected = false;
     status_.streaming = false;
     status_.error = why;

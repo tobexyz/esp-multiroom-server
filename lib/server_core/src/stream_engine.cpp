@@ -12,6 +12,13 @@ void StreamEngine::removeMember(ChunkMember* member) {
     }
 }
 
+void StreamEngine::joinMember(ChunkMember* member) {
+    if (!running_) return;
+    for (Slot& s : members_) {
+        if (s.member == member && !s.active) s.active = member->onStart(format_);
+    }
+}
+
 void StreamEngine::setFormat(const sp::PcmFormat& format) {
     bool changed = !hasFormat_ || !(format_ == format);
     if (changed && running_) {
