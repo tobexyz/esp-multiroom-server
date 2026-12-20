@@ -1,0 +1,45 @@
+# The interfaces of esp-multiroom-server
+
+Three kinds: the **web API** (JSON over HTTP, port 80, used by the web page), the **Sendspin endpoint** (WebSocket, port 8928, for controllers) and the **DLNA/UPnP renderer** (SSDP and SOAP). All
+JSON bodies are UTF-8; an answer to a request that failed is `{"ok":false,"error":"..."}` with a status of 400 (bad request), 401 (password), 404, 409 (not possible now) or 503.
+
+## Web API
+
+If a password is set, every route needs HTTP Basic authentication, user `admin`. UPnP and the captive-portal probes need none.
+
+| Route | Method | Body | Answer |
+|---|---|---|---|
+| `/` | GET | | the page |
+| `/api/status` | GET | | `fw`, `name`, `uptime`, `heap`, `psram`, `wifi{ssid,ap,ip,...}`, `input{state,error,title,station,format,bytes,reconnects,...}`, `players[]`, `controllers`, `dlna{...}`, `audio{...}`, `log[]` |
+| `/api/settings` | GET | | the settings (no password: `hasPassword`) |
+| `/api/settings` | POST | a patch: any of `deviceName`, `webPassword`, `controller`, `dlna`, `httpsInsecure`, `inputUrl`, `autoplay`, `players`, `playerDelays`, `localOutput`, `output`, `volume`, `muted`, `outputDelayMs` | `{ok, settings, needsRestart}`; nothing changes if one member is wrong |
+| `/api/play` | POST | | starts the address of the settings |
+| `/api/stop` | POST | | stops the input |
+| `/api/tone` | POST | `{channel:"left"\|"right"\|"both"}` | plays the test tone on the speaker of the board |
+| `/api/players/scan` | POST | | searches for players now |
+| `/api/player` | POST | `{id, volume?, muted?, delayMs?}` | the volume (0-100) and mute of one player, and its output delay (0-5000 ms; `null`: the player keeps its own); 409 if the player is not connected or does not take it |
+| `/api/pairing` | GET | | `clients[]` (`source`, `id`, `name`, `product`, `state`, `hold`, `paired`, `token`, `offersCode`, `codeState`, `deviceMessage`) and `records[]` |
+| `/api/pairing/token` | POST | `{token}` | pairs a client with its `SP:0...` token |
+| `/api/pairing/approve` | POST | `{id}` | approves a client for unpaired access |
+| `/api/pairing/unpair` | POST | `{id}` | unpairs (a connected client is told) |
+| `/api/pairing/code` | POST | `{id}` starts the static-code pairing; `{id, code}` types the 8 digits | |
+| `/api/wifi/scan` | GET | | `{scanning}` or `{scanning:false, networks:[{ssid,rssi,secured}]}` |
+| `/api/wifi` | POST | `{ssid, password}` | saves the network and restarts |
+| `/api/reboot`, `/api/reset` | POST | | restart; factory reset (settings, network, pairings; the identity stays) |
+| `/api/update` | POST | multipart `firmware` (.bin) | updates and restarts |
+
+The settings, in short: `inputUrl` is an http:// or https:// address (MP3, FLAC, WAV, raw PCM, or a .m3u/.pls that names one); `players` the ids of the players of the group (at most 8);
+`playerDelays` an object id → ms; `autoplay` plays the address again after a restart (off by default).
+
+## Sendspin endpoint (controllers)
+
+`ws://<host>:8928/sendspin`, announced as `_sendspin-server._tcp` (switch *Controllers*). The connection is encrypted (Noise `KKpsk2`, both cipher suites). A client that offers `controller@v1` gets
+`supported_commands` (`play`, `pause` = stop, `stop`, `volume`, `mute` where a player can) and the volume and mute of the group; `metadata@v1`: the title and artist of the stream (a station's
+"Artist - Title" is split), the station as the album, and the position of a running stream. Clients are held until you approve or pair them (see the README).
+
+The server dials the players it finds as `_sendspin._tcp` (server-initiated mode). Players that dial the server are not accepted yet.
+
+## DLNA / UPnP
+
+MediaRenderer on `http://<host>/upnp/desc.xml` (services AVTransport, RenderingControl, ConnectionManager under `/upnp/<name>.xml`, `/control`, `/event`), announced by SSDP on UDP 1900. No authentication.
+See the README for the actions and formats.

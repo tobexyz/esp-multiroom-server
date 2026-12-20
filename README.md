@@ -1,15 +1,28 @@
 # esp-multiroom-server
 
 A **Sendspin server** on an ESP32: it takes an audio stream from the **network** and sends it, in sync, to the Sendspin players of the network (for example [esp-speaker](https://github.com/tobexyz/esp-speaker),
-YAACC on a phone, or any other player).
+YAACC on a phone, or any other player), and plays it on the speaker of the board too.
 
-> **Status.** Under construction: the network input (HTTP/HTTPS, MP3, WAV, PCM, playlists), players, the speaker of the board and a Sendspin controller endpoint work on the boards of the owner;
-> pairing and approval of clients are new (branch `feat/pairing`). The specification is in `.claude/specs/2026-12-18-network-input-server/`.
+> **Status.** Under construction. Built and tested on the computer (the pure parts, end to end from the input to a player) and built by CI; the owner's boards have run the network input
+> (HTTP/HTTPS, MP3, FLAC, WAV, PCM, playlists), players, the speaker of the board and the controller endpoint. New and not yet tried on a board: pairing (token and static code), the DLNA renderer,
+> resampling, metadata, per-player volume and delay. The specification is in `.claude/specs/2026-12-18-network-input-server/`.
 
-Sister projects: [esp-sendspin-core](https://github.com/tobexyz/esp-sendspin-core) (the protocol, shared), [esp-speaker](https://github.com/tobexyz/esp-speaker) (a player),
+The firmware is built on three libraries: [esp-sendspin-core](https://github.com/tobexyz/esp-sendspin-core) (the protocol), [esp-device-kit](https://github.com/tobexyz/esp-device-kit) (Wi-Fi and portal,
+web server, store, audio output: nothing of Sendspin) and [esp-sendspin-device](https://github.com/tobexyz/esp-sendspin-device) (the identity and the player sink of a Sendspin device). Sister projects:
+[esp-speaker](https://github.com/tobexyz/esp-speaker) (a player) and [esp-musicvisualizer](https://github.com/tobexyz/esp-musicvisualizer) (a visualizer). The interfaces are in [docs/api.md](docs/api.md).
 
-The firmware is built on three libraries: [esp-sendspin-core](https://github.com/tobexyz/esp-sendspin-core) (the protocol), [esp-device-kit](https://github.com/tobexyz/esp-device-kit) (Wi-Fi and portal, web server, store, audio output: nothing of Sendspin) and [esp-sendspin-device](https://github.com/tobexyz/esp-sendspin-device) (the identity and the player sink of a Sendspin device).
-[esp-musicvisualizer](https://github.com/tobexyz/esp-musicvisualizer) (a visualizer).
+## What it does
+
+* **Input** (*Stream* tab): an http:// or https:// address of an MP3 stream (internet radio), a FLAC, WAV or raw PCM stream, or a playlist (.m3u, .pls) that names one. Other sample rates are converted to
+  44.1 or 48 kHz, mono is played on both channels. If the connection breaks the input connects again by itself. **Play again after a restart** (off by default) starts the address by itself once
+  the device is on your network. Not supported: HLS (it is AAC in transport-stream segments; there is no AAC decoder) and Ogg/Opus.
+* **Players**: it dials the Sendspin players it finds on the network (mDNS `_sendspin._tcp`) that you tick. A player that is not reachable is tried again after 2, 4, 8 and then every 16 seconds, at once
+  when it shows up at another address. Players that dial the server themselves are not accepted yet.
+* **Volume and delay of each player** (*Stream* tab): the volume and mute of one player, and an output delay (0-5000 ms) that is stored per player and sent again after each connection; without a value
+  the player keeps its own delay. The group volume of a controller moves all players by the algorithm of the specification.
+* **Controllers** (YAACC, Music Assistant style clients): play, stop, volume and mute of the group; a controller that also shows what plays (YAACC does) is told the title and artist of the stream (a
+  station's "Artist - Title" is split), the station as the album, and the position.
+* **The speaker of the board** is a member of the group (*Audio* tab), with its own output, volume and delay.
 
 ## Pairing and approval
 
@@ -40,6 +53,17 @@ Windows "Cast to device") that picks it plays a track on the whole group, throug
   Play start the track again.
 * **UPnP has no password**: while the switch *DLNA renderer* (Device card, System tab, on by default) is on, anyone on the network can play an address on the group. Switch it off if that is not what you want.
 * The *Status* tab shows the transport, the track and the number of subscribers. Not built: gapless playback (SetNextAVTransportURI), seeking, playlists on the device, HLS, AAC, Ogg and Opus.
+
+## Security notes
+
+* The web page has **no password** until you set one (System tab); the *Status* tab says so as long as there is none. Everyone on the network can then change the settings and play.
+* The DLNA renderer has no password in any case; the switch is on by default.
+* The connections to controllers and players are encrypted; who is on the other end is only known after pairing (see above).
+
+## Tests
+
+`cmake -S . -B build && cmake --build build && ctest --test-dir build`: the pure parts (input, resampler, engine, feed, the whole chain from the ring to a client session, settings, metadata, backoff,
+UPnP, pairing book). The code that needs the Arduino core is built by CI only.
 
 ## Build
 
