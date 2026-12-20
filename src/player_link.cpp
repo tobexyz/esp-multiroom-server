@@ -10,6 +10,7 @@
 #include "kit_guard.h"
 #include "server_session.h"
 #include "state.h"
+#include "identity.h"
 #include "store.h"
 #include "ws.h"
 #include "ws_hooks.h"
@@ -155,7 +156,7 @@ bool PlayerLink::serve(WiFiClient& client) {
 
     sp::ServerSessionConfig cfg;
     cfg.name = state::settings().deviceName;
-    store::loadIdentity(cfg.staticPrivate, cfg.staticPublic);
+    sendspin_device::loadIdentity(cfg.staticPrivate, cfg.staticPublic);
     clients::Provider provider(id_);  // the credentials: the pairing record, a token, the approval (a selected player is approved)
     cfg.credentials = &provider;
     sp::ServerSession session(cfg, hooks);

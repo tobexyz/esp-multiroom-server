@@ -7,6 +7,8 @@ YAACC on a phone, or any other player).
 > pairing and approval of clients are new (branch `feat/pairing`). The specification is in `.claude/specs/2026-12-18-network-input-server/`.
 
 Sister projects: [esp-sendspin-core](https://github.com/tobexyz/esp-sendspin-core) (the protocol, shared), [esp-speaker](https://github.com/tobexyz/esp-speaker) (a player),
+
+The firmware is built on three libraries: [esp-sendspin-core](https://github.com/tobexyz/esp-sendspin-core) (the protocol), [esp-device-kit](https://github.com/tobexyz/esp-device-kit) (Wi-Fi and portal, web server, store, audio output: nothing of Sendspin) and [esp-sendspin-device](https://github.com/tobexyz/esp-sendspin-device) (the identity and the player sink of a Sendspin device).
 [esp-musicvisualizer](https://github.com/tobexyz/esp-musicvisualizer) (a visualizer).
 
 ## Pairing and approval

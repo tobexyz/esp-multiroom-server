@@ -10,6 +10,7 @@
 #include "server_session.h"
 #include "sp_base64.h"
 #include "state.h"
+#include "identity.h"
 #include "store.h"
 #include "ws.h"
 #include "ws_hooks.h"
@@ -56,7 +57,7 @@ void serve(WiFiClient* heapClient) {
     mr::Settings settings = state::settings();
     sp::ServerSessionConfig cfg;
     cfg.name = settings.deviceName;
-    store::loadIdentity(cfg.staticPrivate, cfg.staticPublic);
+    sendspin_device::loadIdentity(cfg.staticPrivate, cfg.staticPublic);
     cfg.servePlayer = false;
     cfg.serveController = true;
     cfg.groupId = groupId(cfg.staticPublic);

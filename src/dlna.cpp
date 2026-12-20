@@ -14,6 +14,7 @@
 #include "soap.h"
 #include "ssdp.h"
 #include "state.h"
+#include "identity.h"
 #include "store.h"
 #include "upnp_desc.h"
 #include "upnp_events.h"
@@ -332,7 +333,7 @@ void begin() {
     if (gMutex != nullptr) return;
     gMutex = xSemaphoreCreateMutex();
     uint8_t priv[32], pub[32];
-    store::loadIdentity(priv, pub);
+    sendspin_device::loadIdentity(priv, pub);
     memset(priv, 0, sizeof(priv));
     gUuid = "uuid:" + mr::deviceUuid(pub);
     gSubs.setRandom([] { return esp_random(); });

@@ -15,17 +15,18 @@
 #include "server_page.h"
 #include "state.h"
 #include "web_core.h"
+#include "web_json.h"
 #include "wifi_manager.h"
 
 namespace web_server {
 
 namespace {
 
-using web_core::authorized;
-using web_core::readBody;
-using web_core::sendError;
-using web_core::sendJson;
-using web_core::server;
+using sendspin_device::web::authorized;
+using sendspin_device::web::readBody;
+using sendspin_device::web::sendError;
+using sendspin_device::web::sendJson;
+using sendspin_device::web::server;
 
 void handleStatus() {
     if (!authorized()) return;
