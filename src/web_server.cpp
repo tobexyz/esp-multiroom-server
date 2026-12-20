@@ -200,6 +200,9 @@ void handlePairingList() {
         o.set("hold", sp::Json::string(i.hold));
         o.set("paired", sp::Json::boolean(i.paired));
         o.set("token", sp::Json::boolean(i.tokenKnown));
+        o.set("offersCode", sp::Json::boolean(i.offersCode));
+        o.set("codeState", sp::Json::string(i.codeState));
+        o.set("deviceMessage", sp::Json::string(i.deviceMessage));
         list.push(o);
     }
     j.set("clients", list);
@@ -241,6 +244,24 @@ void handlePairingClient(bool unpair) {
     sendJson(200, j);
 }
 
+// Pairing with the static code: {id} starts it (the device then waits for the gesture of its operator), {id, code} types the code of the device.
+void handlePairingCode() {
+    if (!authorized()) return;
+    sp::Json body;
+    if (!readBody(body) || !body.isObject()) return sendError(400, "the body is not a JSON object");
+    const sp::Json* id = body.get("id");
+    if (id == nullptr || !id->isString() || id->asString().size() != 43) return sendError(400, "no client");
+    const sp::Json* code = body.get("code");
+    if (code == nullptr) {
+        if (!clients::startCode(id->asString())) return sendError(409, "this client does not offer the pairing code or is not connected");
+    } else {
+        if (!code->isString() || !clients::enterCode(id->asString(), code->asString())) return sendError(400, "the code is 8 digits");
+    }
+    sp::Json j = sp::Json::object();
+    j.set("ok", sp::Json::boolean(true));
+    sendJson(200, j);
+}
+
 void handlePairingApprove() { handlePairingClient(false); }
 void handlePairingUnpair() { handlePairingClient(true); }
 
@@ -267,6 +288,7 @@ void begin() {
     server().on("/api/pairing", HTTP_GET, handlePairingList);
     server().on("/api/pairing/token", HTTP_POST, handlePairingToken);
     server().on("/api/pairing/approve", HTTP_POST, handlePairingApprove);
+    server().on("/api/pairing/code", HTTP_POST, handlePairingCode);
     server().on("/api/pairing/unpair", HTTP_POST, handlePairingUnpair);
     web_core::start();
 }

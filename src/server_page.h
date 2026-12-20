@@ -41,6 +41,12 @@ static const char kServerSections[] PROGMEM = R"HTML(<section id="status" class=
   <div class="msg" id="ptmsg"></div>
   <small>The token of a speaker or a visualizer is on its web page (System tab, Pairing card); that of YAACC is in its Sendspin settings. It identifies the device, so it can be entered before or after the device connects.
   Pairing makes both sides keep a shared secret: nobody else can pretend to be this server or this device.</small></div>
+ <div class="card"><h2>Pair with a code</h2>
+  <div class="row"><label for="pcid">Device</label><select id="pcid"></select><button class="b alt" id="pcstart">Start</button></div>
+  <div class="row"><label for="pcode">Code</label><input id="pcode" type="text" inputmode="numeric" maxlength="12" placeholder="1234-5678" autocomplete="off"><button class="b" id="pcsend">Enter</button></div>
+  <div class="msg" id="pcmsg"></div>
+  <small>For a device that shows a pairing code on its web page (the speaker and the visualizer: System tab, Pairing card). Press Start, then open the device's pairing window with its BOOT button
+  (hold it for two seconds), then type the 8 digits here. Only type a code that you read on the page of the device itself. Both sides prove to each other that they know the code; nothing of it crosses the network.</small></div>
  <div class="card"><h2>Paired</h2><div id="recs"></div></div>
 </section>
 <section id="audio">
@@ -87,15 +93,20 @@ $('rescan').onclick=async()=>{await jpost('/api/players/scan');msg('pmsg','Searc
 async function chose(){const all=[...document.querySelectorAll('#plist input')].filter(c=>c.checked).map(c=>c.dataset.id);const ids=all.filter(i=>i!=='local');const r=await jpost('/api/settings',{players:ids,localOutput:all.includes('local')});msg('pmsg',r.ok?'Saved':(r.data.error||'Not saved'),r.ok?'ok':'err')}
 function renderPlayers(list){const key=JSON.stringify(list.map(p=>[p.id,p.name,p.selected,p.found]));if(key===plist)return;plist=key;const box=$('plist');box.innerHTML='';if(!list.length){box.innerHTML='<div class="msg">No player found yet.</div>';return}
  list.forEach(p=>{const d=document.createElement('div');d.className='row';const c=document.createElement('input');c.type='checkbox';c.checked=p.selected;c.dataset.id=p.id;c.onchange=chose;const l=document.createElement('label');l.style.flex='1';l.style.color='inherit';l.textContent=' '+p.name+(p.found?'':(p.local?' (not ready)':' (not found)'));l.prepend(c);d.appendChild(l);box.appendChild(d)})}
-const HOLD={pairing_required:'does not take unpaired servers: pair it with its token',approval_required:'waits for your approval',credential_mismatch:'has lost its pairing: pair it again with its token',pairing_failed:'pairing did not finish: try again'};
+const HOLD={pairing_required:'does not take unpaired servers: pair it with its token or its code',approval_required:'waits for your approval',credential_mismatch:'has lost its pairing: pair it again with its token',pairing_failed:'pairing did not finish: try again'};
 function pairBtn(label,fn,cls){const b=document.createElement('button');b.className='b '+(cls||'alt');b.textContent=label;b.onclick=fn;return b}
-async function pairing(){try{const r=await jget('/api/pairing');const box=$('cl');box.innerHTML='';
+const CODE={wait_device:'Waiting for the device: hold its BOOT button for two seconds.',enter_code:'The device is ready: type its code.',running:'Checking the code…'};
+function codeCard(list){const sel=$('pcid');const cand=list.filter(c=>c.offersCode);const key=JSON.stringify(cand.map(c=>[c.id,c.name]));if(sel.dataset.k!==key){const keep=sel.value;sel.dataset.k=key;sel.innerHTML='';cand.forEach(c=>{const o=document.createElement('option');o.value=c.id;o.textContent=(c.name||'device')+' ('+c.id.slice(0,8)+')';sel.appendChild(o)});if(keep)sel.value=keep}
+ const c=cand.find(x=>x.id===sel.value);if(!cand.length){msg('pcmsg','No connected device offers pairing with a code.','')}else if(c&&c.codeState){msg('pcmsg',(CODE[c.codeState]||'')+(c.deviceMessage?' The device says: '+c.deviceMessage:''),'ok')}else{msg('pcmsg','Choose the device and press Start.','')}}
+async function pairing(){try{const r=await jget('/api/pairing');const box=$('cl');box.innerHTML='';codeCard(r.clients);
  if(!r.clients.length)box.innerHTML='<div class="msg">No client is connected.</div>';
  r.clients.forEach(c=>{const d=document.createElement('div');d.className='k';const t=document.createElement('span');t.textContent=(c.name||'(connecting)')+(c.id?' ('+c.id.slice(0,8)+')':'')+', '+c.source+': '+(c.state==='active'?(c.paired?'paired, in use':'unpaired, in use'):c.state==='held'?(HOLD[c.hold]||'waiting'):c.state);d.appendChild(t);
   if(c.state==='held'&&c.hold==='approval_required')d.appendChild(pairBtn('Approve',async()=>{await jpost('/api/pairing/approve',{id:c.id});pairing()}));
   if(c.paired)d.appendChild(pairBtn('Unpair',async()=>{if(confirm('Unpair this client?')){await jpost('/api/pairing/unpair',{id:c.id});pairing()}}));box.appendChild(d)});
  const rb=$('recs');rb.innerHTML='';if(!r.records.length)rb.innerHTML='<div class="msg">Not paired with any client.</div>';
  r.records.forEach(x=>{const d=document.createElement('div');d.className='k';const t=document.createElement('span');t.textContent=(x.name||'Client')+' ('+x.id.slice(0,8)+')';d.appendChild(t);d.appendChild(pairBtn('Unpair',async()=>{if(confirm('Remove this pairing?')){await jpost('/api/pairing/unpair',{id:x.id});pairing()}}));rb.appendChild(d)})}catch(e){}}
+$('pcstart').onclick=async()=>{if(!$('pcid').value)return;const r=await jpost('/api/pairing/code',{id:$('pcid').value});if(!r.ok)msg('pcmsg',r.data.error||'Not started','err');pairing()};
+$('pcsend').onclick=async()=>{if(!$('pcid').value)return;const r=await jpost('/api/pairing/code',{id:$('pcid').value,code:$('pcode').value});if(r.ok){$('pcode').value='';pairing()}else msg('pcmsg',r.data.error||'Not accepted','err')};
 $('ptok').onclick=async()=>{const t=$('ptoken').value.trim();if(!t){msg('ptmsg','Enter the token','err');return}const r=await jpost('/api/pairing/token',{token:t});msg('ptmsg',r.ok?'Token accepted. A client that is connected pairs now; others pair when they connect.':(r.data.error||'Not a token'),r.ok?'ok':'err');if(r.ok){$('ptoken').value='';pairing()}};
 function kv2(id,rows){if(!rows.length){$(id).innerHTML='<div class="msg">-</div>';return}kv(id,rows)}
 async function status(){try{const s=await jget('/api/status');const i=s.input;

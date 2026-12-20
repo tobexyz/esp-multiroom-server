@@ -65,6 +65,9 @@ struct Info {
     std::string hold;   // "pairing_required", "approval_required", "credential_mismatch", "pairing_failed" or ""
     bool paired = false;
     bool tokenKnown = false;  // the operator entered a token for this client that is not used yet
+    bool offersCode = false;  // the client offers the static pairing code (and the session is not paired or running a pairing)
+    std::string codeState;    // "", "wait_device", "enter_code", "running" (see mr::codeStateName)
+    std::string deviceMessage;  // what the device said while it holds the attempt back, for the operator (from an unauthenticated peer: shown as the device's)
 };
 std::vector<Info> live();
 
@@ -76,6 +79,10 @@ std::vector<Record> records();
 
 /// The operator enters a pairing token (of a speaker, a controller...). @return false with the reason in error; clientId is the client the token is for
 bool setToken(const std::string& text, std::string& clientId, std::string& error);
+/// The operator picks the static pairing code for a connected client (the device then waits for its operator's gesture, if it has no open pairing window).
+bool startCode(const std::string& clientId);
+/// The operator types the code of the device (8 digits). @return false if the client is not connected or the entry is not 8 digits
+bool enterCode(const std::string& clientId, const std::string& typed);
 /// The operator approves a client for unpaired access.
 bool approve(const std::string& clientId);
 /// The operator unpairs a client: a connected one is told (server/unpair); the record goes either way.

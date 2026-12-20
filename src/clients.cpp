@@ -5,6 +5,8 @@
 #include "client_book.h"
 #include "event_log.h"
 #include "kit_guard.h"
+#include "pairing_codes.h"
+#include "pairing_view.h"
 #include "sp_base64.h"
 #include "store.h"
 
@@ -27,6 +29,9 @@ struct Slot {
     bool cmdUnpair = false;
     bool cmdToken = false;
     uint8_t token[32] = {0};
+    bool cmdStartCode = false;
+    bool cmdCode = false;
+    char code[9] = {0};  // the digits typed by the operator, until the session has taken them
 };
 Slot gSlots[kMaxLive];
 
@@ -126,12 +131,16 @@ void Live::update(sp::ServerSession& session) {
              : h == sp::Hold::PairingFailed ? "pairing_failed"
                                             : "";
     i.tokenKnown = !i.clientId.empty() && gBook.hasToken(i.clientId);
+    i.offersCode = session.client().offersStaticCode && !session.paired() && session.psk() == sp::PskKind::Sentinel;
+    i.codeState = mr::codeStateName(session.pairState());
+    i.deviceMessage = session.deviceMessage();
 }
 
 void Live::apply(sp::ServerSession& session) {
     if (slot_ < 0) return;
-    bool approve = false, unpair = false, token = false;
+    bool approve = false, unpair = false, token = false, startCode = false, enterCode = false;
     uint8_t psk[32];
+    char code[9] = {0};
     {
         kit::Guard g(gMutex);
         Slot& s = gSlots[slot_];
@@ -139,8 +148,17 @@ void Live::apply(sp::ServerSession& session) {
         unpair = s.cmdUnpair;
         token = s.cmdToken;
         if (token) memcpy(psk, s.token, 32);
-        s.cmdApprove = s.cmdUnpair = s.cmdToken = false;
+        startCode = s.cmdStartCode;
+        enterCode = s.cmdCode;
+        if (enterCode) memcpy(code, s.code, 9);
+        s.cmdApprove = s.cmdUnpair = s.cmdToken = s.cmdStartCode = s.cmdCode = false;
         memset(s.token, 0, 32);
+        memset(s.code, 0, sizeof(s.code));
+    }
+    if (startCode && !session.pairWithStaticCode()) event_log::add("%s: cannot pair with the code now", shortId(session.client().clientId).c_str());
+    if (enterCode) {
+        if (!session.provideCode(code)) event_log::add("%s: the code was not taken (8 digits, and the pairing with the code has to be started first)", shortId(session.client().clientId).c_str());
+        memset(code, 0, sizeof(code));
     }
     if (approve) session.approve();
     if (unpair) session.unpair();
@@ -186,6 +204,32 @@ bool setToken(const std::string& text, std::string& clientId, std::string& error
         }
     }
     return true;
+}
+
+bool startCode(const std::string& clientId) {
+    if (gMutex == nullptr) return false;
+    kit::Guard g(gMutex);
+    for (Slot& s : gSlots) {
+        if (s.used && s.info.clientId == clientId && s.info.offersCode) {
+            s.cmdStartCode = true;
+            return true;
+        }
+    }
+    return false;
+}
+
+bool enterCode(const std::string& clientId, const std::string& typed) {
+    std::string digits;
+    if (gMutex == nullptr || !sp::normalizeDigits(typed, 8, digits)) return false;
+    kit::Guard g(gMutex);
+    for (Slot& s : gSlots) {
+        if (s.used && s.info.clientId == clientId) {
+            s.cmdCode = true;
+            memcpy(s.code, digits.c_str(), 9);
+            return true;
+        }
+    }
+    return false;
 }
 
 bool approve(const std::string& clientId) {

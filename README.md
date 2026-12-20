@@ -19,7 +19,10 @@ All connections are encrypted. Without pairing, nobody proves who the other side
 * **Pairing** with the Pairing PSK method: copy the **token** of the device (`SP:0...`: web page of esp-speaker or esp-musicvisualizer, System tab, Pairing card; YAACC: its Sendspin settings)
   and paste it into *Pairing > Pair with a token*. A connected client pairs at once, others when they connect. Both sides then keep a shared secret (a long-term PSK); the *Pairing* tab lists the
   pairings and unpairs. A client that lost its pairing is held at *has lost its pairing* and can be paired again with its token.
-* Pairing with a code (static, dynamic) is not implemented yet.
+* **Pairing with the static code** (a device that shows an 8-digit code on its web page: esp-speaker, esp-musicvisualizer): *Pairing > Pair with a code*: choose the connected device, press **Start**,
+  hold the **BOOT button of the device for two seconds** (it opens its pairing window for five minutes; the page says when the device is ready) and type the code. Both sides prove that they know
+  the code (CPace) without sending it, then agree on the long-term PSK. A wrong code pairs nothing; the device allows five wrong tries per window. Only type a code you read on the page of the device itself.
+  The dynamic code (the device tells you a new code each time) is not implemented yet.
 
 The pairings, approvals and the remembered players are in the flash (up to 16 pairings); the tokens you paste are kept in RAM until the pairing happens. A factory reset erases all of it.
 
