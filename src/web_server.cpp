@@ -96,6 +96,10 @@ void handleStatus() {
             p.set("dropped", sp::Json::integer(e.link.dropped));
             p.set("refused", sp::Json::integer(e.link.refused));
             p.set("codec", sp::Json::string(e.link.codec));
+            p.set("player", sp::Json::boolean(e.link.player));
+            p.set("visualizer", sp::Json::boolean(e.link.visualizer));
+            p.set("vizFrames", sp::Json::integer(e.link.vizFrames));
+            p.set("vizDropped", sp::Json::integer(e.link.vizDropped));
         }
         list.push(p);
     }

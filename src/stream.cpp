@@ -17,6 +17,36 @@ SemaphoreHandle_t gMutex = nullptr;
 sp::PcmFormat gFormat;
 bool gHasFormat = false;
 
+// The mutex of the tap (the task of the engine and the links of the visualizers meet there).
+class VizMutex : public mr::FeedLock {
+public:
+    VizMutex() : handle_(xSemaphoreCreateMutex()) {}
+    void lock() override { xSemaphoreTake(handle_, portMAX_DELAY); }
+    void unlock() override { xSemaphoreGive(handle_); }
+
+private:
+    SemaphoreHandle_t handle_;
+};
+
+// The memory of the analysis, in PSRAM (about 50 KB): asked for when the first display wants frames, not before. No PSRAM: no analysis (the heap is too small for it).
+class VizMemory : public mr::VizMemory {
+public:
+    void* get(size_t bytes) override {
+        if (area_ != nullptr && bytes <= bytes_) return area_;
+        void* grown = heap_caps_realloc(area_, bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        if (grown == nullptr) return nullptr;
+        area_ = grown;
+        bytes_ = bytes;
+        return area_;
+    }
+
+private:
+    void* area_ = nullptr;
+    size_t bytes_ = 0;
+};
+
+mr::VizTap* gViz = nullptr;
+
 const size_t kRingBytes = 2 * 1024 * 1024;       // about 11 s of 48 kHz stereo 16 bit, in PSRAM
 const size_t kRingBytesNoPsram = 64 * 1024;      // 0.4 s, in the heap
 
@@ -58,11 +88,15 @@ void begin() {
     config.leadMicros = (int64_t)state::settings().bufferMs * 1000;
     config.sendAheadMicros = config.leadMicros;
     gEngine = new mr::StreamEngine(*gRing, config);
+    gViz = new mr::VizTap(*new VizMutex(), *new VizMemory());
+    gEngine->addMember(gViz);
     event_log::add("audio buffer: %u KB", (unsigned)(bytes / 1024));
     xTaskCreate(task, "stream", 4096, nullptr, 5, nullptr);
 }
 
 mr::ByteRing& ring() { return *gRing; }
+
+mr::VizTap& viz() { return *gViz; }
 
 void addMember(mr::ChunkMember* member) {
     if (gEngine == nullptr) return;

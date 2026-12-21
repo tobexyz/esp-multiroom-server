@@ -10,7 +10,7 @@ If a password is set, every route needs HTTP Basic authentication, user `admin`.
 | Route | Method | Body | Answer |
 |---|---|---|---|
 | `/` | GET | | the page |
-| `/api/status` | GET | | `fw`, `name`, `uptime`, `heap`, `psram`, `wifi{ssid,ap,ip,...}`, `input{state,error,title,station,format,bytes,reconnects,...}`, `players[]` (each with `state`, `error`, `chunks`, `late`, `dropped`, `refused` and `codec`: `flac` or `pcm` while a stream runs to it), `controllers`, `dlna{...}`, `audio{...}`, `log[]` |
+| `/api/status` | GET | | `fw`, `name`, `uptime`, `heap`, `psram`, `wifi{ssid,ap,ip,...}`, `input{state,error,title,station,format,bytes,reconnects,...}`, `players[]` (each with `state`, `error`, `chunks`, `late`, `dropped`, `refused`, `codec`: `flac` or `pcm` while a stream runs to it, and for a device with the visualizer role `visualizer`, `player`, `vizFrames` and `vizDropped`), `controllers`, `dlna{...}`, `audio{...}`, `log[]` |
 | `/api/settings` | GET | | the settings (no password: `hasPassword`) |
 | `/api/settings` | POST | a patch: any of `deviceName`, `webPassword`, `controller`, `dlna`, `httpsInsecure`, `inputUrl`, `autoplay`, `flac`, `bufferMs`, `players`, `manualPlayers`, `playerDelays`, `localOutput`, `output`, `volume`, `muted`, `outputDelayMs` | `{ok, settings, needsRestart}`; nothing changes if one member is wrong |
 | `/api/play` | POST | | starts the address of the settings |

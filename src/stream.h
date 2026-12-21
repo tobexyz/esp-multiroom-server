@@ -4,6 +4,7 @@
 
 #include "byte_ring.h"
 #include "stream_engine.h"
+#include "viz_tap.h"
 
 namespace stream {
 
@@ -12,6 +13,9 @@ void begin();
 
 /// The audio goes in here (one writer: the input task).
 mr::ByteRing& ring();
+
+/// The tap of the visualizer connections: they add themselves to it and it analyses the audio for them (see viz_tap.h).
+mr::VizTap& viz();
 
 /// The members of the group get the chunks.
 void addMember(mr::ChunkMember* member);

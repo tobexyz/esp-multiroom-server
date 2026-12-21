@@ -9,6 +9,7 @@
 
 #include "chunk_queue.h"
 #include "player_feed.h"
+#include "viz_feed.h"
 #include "stream_engine.h"
 
 class PlayerLink : public mr::ChunkMember {
@@ -31,6 +32,10 @@ public:
         uint32_t refused = 0;   // chunks the player's buffer had no room for
         uint32_t connections = 0;
         std::string codec;      // "flac" or "pcm" while a stream runs to this player
+        bool visualizer = false;  // the device has the visualizer role (a display; it may be a player as well)
+        bool player = false;      // ... the player role
+        uint32_t vizFrames = 0;   // frames of the visualizer role sent
+        uint32_t vizDropped = 0;  // frames that were dropped (past, or the buffer of the display was full)
     };
 
     explicit PlayerLink(const std::string& id);
@@ -75,7 +80,7 @@ private:
     std::string announcedName_;
     mr::ChunkQueue* queue_ = nullptr;
     /// The mutex of the feed (the engine's task and this link's task meet there); not mutex_, so that the two never nest.
-    class FeedMutex : public mr::FeedLock {
+    class FeedMutex : public mr::FeedLock, public sp::VizLock {
     public:
         FeedMutex() : handle_(xSemaphoreCreateMutex()) {}
         void lock() override { xSemaphoreTake(handle_, portMAX_DELAY); }
@@ -85,6 +90,8 @@ private:
         SemaphoreHandle_t handle_;
     };
     FeedMutex feedLock_;
+    FeedMutex vizLock_;
+    sp::VizFeed viz_;  // the frames of the visualizer role, if the device has it
     mr::PlayerFeed* feed_ = nullptr;  // the commands of the stream, the chunks, volume and mute (see player_feed.h)
     Status status_;
 };

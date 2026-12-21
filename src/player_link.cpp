@@ -13,6 +13,7 @@
 #include "kit_guard.h"
 #include "server_session.h"
 #include "state.h"
+#include "stream.h"
 #include "identity.h"
 #include "store.h"
 #include "ws.h"
@@ -42,6 +43,7 @@ PlayerLink::PlayerLink(const std::string& id) : id_(id) {
     if (memory == nullptr) slots = 24;  // no PSRAM for it: a short queue in the heap
     queue_ = memory != nullptr ? new mr::ChunkQueue(slots, kSlotBytes, memory) : new mr::ChunkQueue(slots, kSlotBytes);
     feed_ = new mr::PlayerFeed(*queue_, feedLock_);
+    viz_.setLock(&vizLock_);
 }
 
 void PlayerLink::begin() { xTaskCreate(trampoline, "link", 16384, this, 4, nullptr); }
@@ -182,6 +184,7 @@ bool PlayerLink::serve(WiFiClient& client) {
     sendspin_device::loadIdentity(cfg.staticPrivate, cfg.staticPublic);
     clients::Provider provider(id_);  // the credentials: the pairing record, a token, the approval (a selected player is approved)
     cfg.credentials = &provider;
+    cfg.serveVisualizer = true;  // a display (the music visualizer) gets the analysis of the audio; a player gets the stream
     sp::ServerSession session(cfg, hooks);
     Listener listener("player " + id_);
     listener.attach(&session);
@@ -194,6 +197,7 @@ bool PlayerLink::serve(WiFiClient& client) {
     bool ended = false;
     uint32_t lastPublish = 0;
     bool announced = false;
+    bool vizAdded = false;
     while (!ended && client.connected() && !hooks.failed() && enabled_) {
         int avail = client.available();
         if (avail > 0) {
@@ -224,19 +228,34 @@ bool PlayerLink::serve(WiFiClient& client) {
                 announced = true;
                 good = true;
                 setState("ready");
-                feed_->setReady(true);
+                if (session.client().hasPlayer) feed_->setReady(true);  // a display has no stream of audio
                 noWebSocketLogged_ = false;
                 kit::Guard g(mutex_);
                 status_.name = session.client().name.empty() ? announcedName_ : session.client().name;
                 event_log::add("%s: ready (%s)", id_.c_str(), session.client().productName.c_str());
             }
-            feed_->setFlac(state::flacEnabled());
-            feed_->step(session, esp_timer_get_time());  // the volume and mute, the commands of the stream, the chunks
+            if (session.client().hasPlayer) {
+                feed_->setFlac(state::flacEnabled());
+                feed_->step(session, esp_timer_get_time());  // the volume and mute, the commands of the stream, the chunks
+            }
+            if (session.visualizerActive()) {
+                if (!vizAdded) {
+                    vizAdded = true;
+                    stream::viz().add(&viz_);
+                    event_log::add("%s: visualizer", id_.c_str());
+                }
+                sp::SessionVizOut out(session);
+                viz_.pump(out, stream::viz().playing());  // starts, updates and ends the stream of the role; sends the frames that the analysis made
+            }
         }
         if (millis() - lastPublish > 500) {
             lastPublish = millis();
             kit::Guard g(mutex_);
-            status_.streaming = session.streaming();
+            status_.streaming = session.streaming() || session.visualizerStreaming();
+            status_.player = session.client().hasPlayer;
+            status_.visualizer = session.visualizerActive();
+            status_.vizFrames = viz_.sent();
+            status_.vizDropped = viz_.dropped();
             status_.refused = session.stats().refused;
             if (session.playerState().known) {
                 status_.volume = session.playerState().volume;
@@ -249,7 +268,7 @@ bool PlayerLink::serve(WiFiClient& client) {
                 }
             }
             if (session.active()) {
-                status_.state = session.streaming() ? "streaming" : "ready";
+                status_.state = (session.streaming() || session.visualizerStreaming()) ? "streaming" : "ready";
             } else if (session.phase() == sp::ServerSession::Held) {
                 status_.state = session.hold() == sp::Hold::ApprovalRequired ? "waiting for your approval" : "waiting for pairing";
             }
@@ -261,6 +280,10 @@ bool PlayerLink::serve(WiFiClient& client) {
     if (!good && session.closed() && session.closeReason() == "no role to serve") {
         notAPlayer_ = true;
         why = "this device is not a player (it asks for no audio role)";
+    }
+    if (vizAdded) {
+        stream::viz().remove(&viz_);
+        viz_.reset();
     }
     session.onDisconnected();
     event_log::add("%s: connection ended (%s)", id_.c_str(), why.c_str());

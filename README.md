@@ -28,6 +28,12 @@ web server, store, audio output: nothing of Sendspin) and [esp-sendspin-device](
 * **FLAC to the players** (*Stream* tab, on by default, applies from the next start of a stream): a player that offers the stream format as FLAC (the speaker does) gets FLAC, which is about half of
   the bytes of PCM for music and almost nothing for silence; the samples are the same (FLAC is lossless). The chunks are encoded on the task of the link of each player (about 10 KB of memory for
   each), the queue keeps PCM. The order of the player's own list decides (a player that lists PCM first, as the YAACC phone does, gets PCM). A player that does not offer FLAC, or the switch off, gets PCM. The Status of a player on the Stream tab says which one it is (*streaming FLAC*).
+* **Visualizer role** (`visualizer@v1`): a display that lists the role (the music visualizer on an LED strip, the YAACC phone as a display) and is ticked in the list gets the analysis of the
+  audio of the group: loudness (K-weighted, BS.1770), the dominant frequency (A-weighted), the spectrum in the bins that the display asked for (mel, log or linear), and the onsets
+  (`peak`). The stream starts when the display has said what it wants, is available and the group plays, follows a change of its request in place, and ends when the group stops;
+  the frames go out in the order of their times and never exceed the buffer that the display announced. The analysis (single precision, about 50 KB of PSRAM) runs only while a
+  display wants frames. `beat` is not made (there is no tempo tracker). A device with both roles gets the stream and the frames. The Status of a display on the Stream tab says
+  *visualizer, N frames*.
 * **Volume and delay of each player** (*Stream* tab): the volume and mute of one player, and an output delay (0-5000 ms) that is stored per player and sent again after each connection; without a value
   the player keeps its own delay. The group volume of a controller moves all players by the algorithm of the specification.
 * **Controllers** (YAACC, Music Assistant style clients): play, stop, volume and mute of the group; a controller that also shows what plays (YAACC does) is told the title and artist of the stream (a
