@@ -39,6 +39,9 @@ void configureKit() {
             MDNS.addService("sendspin-server", "tcp", controller_server::kPort);
             MDNS.addServiceTxt("sendspin-server", "tcp", "path", controller_server::kPath);
             MDNS.addServiceTxt("sendspin-server", "tcp", "name", state::settings().deviceName.c_str());
+            // this server takes the controller of a phone beside the player it dials on the same phone (two connections of one client id, none replaces the other): YAACC then keeps its
+            // controller (the card with the link button and the volume) while the phone plays from this server
+            MDNS.addServiceTxt("sendspin-server", "tcp", "parallel", "1");
         }
     };
     hooks.onNetworkReady = [] {

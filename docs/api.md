@@ -33,7 +33,7 @@ The settings, in short: `inputUrl` is an http:// or https:// address (MP3, FLAC,
 
 ## Sendspin endpoint (controllers)
 
-`ws://<host>:8928/sendspin`, announced as `_sendspin-server._tcp` (switch *Controllers*). The connection is encrypted (Noise `KKpsk2`, both cipher suites). A client that offers `controller@v1` gets
+`ws://<host>:8928/sendspin`, announced as `_sendspin-server._tcp` (switch *Controllers*) with the TXT keys `path`, `name` and `parallel=1` (this server takes a phone's controller beside the player it dials on that phone; YAACC then keeps both). The connection is encrypted (Noise `KKpsk2`, both cipher suites). A client that offers `controller@v1` gets
 `supported_commands` (`play`, `pause` = stop, `stop`, `volume`, `mute` where a player can) and the volume and mute of the group; `metadata@v1`: the title and artist of the stream (a station's
 "Artist - Title" is split), the station as the album, and the position of a running stream. Clients are held until you approve or pair them (see the README).
 
