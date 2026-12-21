@@ -168,7 +168,10 @@ bool PlayerLink::serve(WiFiClient& client) {
     std::string head, rest;
     if (!readHttpHead(client, head, rest) || !sp::wsClientCheck(head, key)) {
         setState("error", "the player did not accept the WebSocket");
-        event_log::add("%s: no WebSocket", id_.c_str());
+        if (!noWebSocketLogged_) {  // a device that serves another server turns this one away at every try: said once
+            noWebSocketLogged_ = true;
+            event_log::add("%s: no WebSocket (busy with another server? tried again every few seconds, not logged again)", id_.c_str());
+        }
         kit::Guard g(mutex_);
         status_.connected = false;
         return false;
@@ -222,6 +225,7 @@ bool PlayerLink::serve(WiFiClient& client) {
                 good = true;
                 setState("ready");
                 feed_->setReady(true);
+                noWebSocketLogged_ = false;
                 kit::Guard g(mutex_);
                 status_.name = session.client().name.empty() ? announcedName_ : session.client().name;
                 event_log::add("%s: ready (%s)", id_.c_str(), session.client().productName.c_str());

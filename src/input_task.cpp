@@ -1,6 +1,7 @@
 #include "input_task.h"
 
 #include <WiFi.h>
+#include <cstring>
 #include <WiFiClientSecure.h>
 
 #include "event_log.h"
@@ -26,9 +27,11 @@ Status gStatus;
 
 void publish(const char* state, const std::string& error = std::string()) {
     kit::Guard g(gMutex);
+    bool again = strcmp(state, "reconnecting") == 0 && gStatus.state != "reconnecting";
     gStatus.state = state;
     gStatus.error = error;
     gStatus.wanted = gWanted;
+    if (again) event_log::add("input: reconnecting (%s)", error.c_str());
 }
 
 bool stillWanted(uint32_t generation) { return gWanted && gGeneration == generation; }

@@ -21,10 +21,17 @@ const size_t kRingBytes = 2 * 1024 * 1024;       // about 11 s of 48 kHz stereo 
 const size_t kRingBytesNoPsram = 64 * 1024;      // 0.4 s, in the heap
 
 void task(void*) {
+    uint32_t seenStalls = 0;
     for (;;) {
+        uint32_t stalls;
         {
             kit::Guard g(gMutex);
             gEngine->tick(esp_timer_get_time());
+            stalls = gEngine->stalls();
+        }
+        if (stalls != seenStalls) {  // the source did not deliver in time: the players are cleared and the stream starts again
+            seenStalls = stalls;
+            event_log::add("stream: the audio came too late (%u times), the players start again", (unsigned)stalls);
         }
         vTaskDelay(pdMS_TO_TICKS(5));
     }
