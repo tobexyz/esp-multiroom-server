@@ -268,3 +268,70 @@ TEST(group_manager_players_that_are_not_chosen_are_not_in_the_state) {
     std::vector<GroupPlayerView> w = {known("other", "192.168.1.21", false, "ready"), view("kitchen", "ready")};  // whatever its link says, a player that is not chosen is not listed
     CHECK_EQ(mr::groupManagerState(kGroup, "Home", false, w).groups[0].players.size(), (size_t)1);
 }
+
+// ------------------------------------------------------------------ the speaker of the server itself
+
+namespace {
+GroupPlayerView localSpeaker(bool on, const char* state = "ready", const char* address = "192.168.1.5") {
+    GroupPlayerView v;
+    v.id = mr::kLocalPlayerId;
+    v.name = "Server (this device)";
+    v.address = address;
+    v.selected = on;
+    v.state = on ? state : "not in the group";
+    return v;
+}
+}  // namespace
+
+TEST(group_manager_the_speaker_of_the_server_is_a_player_of_the_group_that_can_be_removed) {
+    std::vector<GroupPlayerView> v = {localSpeaker(true), view("kitchen", "ready")};
+    sp::GroupManagerState s = mr::groupManagerState(kGroup, "Home", false, v);
+    CHECK_STR(sp::validateGroupState(s), "");
+    CHECK_EQ(s.groups[0].players.size(), (size_t)2);
+    CHECK_STR(s.groups[0].players[0].playerId, "local");
+    CHECK(s.groups[0].players[0].removable);
+    CHECK(s.supportedCommands == std::vector<std::string>({"add_player", "remove_player"}));
+}
+
+TEST(group_manager_removing_the_local_player_switches_the_speaker_of_the_server_off) {
+    std::vector<GroupPlayerView> v = {localSpeaker(true)};
+    mr::Settings s;
+    s.localOutput = true;
+    CHECK(mr::applyGroupCommand(removeCmd("local"), kGroup, v, s));
+    CHECK(!s.localOutput);
+    CHECK(s.players.empty());
+    CHECK(!mr::applyGroupCommand(removeCmd("local"), kGroup, {localSpeaker(false)}, s));  // it is off: nothing to remove
+}
+
+TEST(group_manager_adding_the_address_of_the_server_itself_switches_its_speaker_on) {
+    std::vector<GroupPlayerView> v = {localSpeaker(false)};
+    mr::Settings s;
+    s.localOutput = false;
+    CHECK(mr::applyGroupCommand(addCmd("192.168.1.5"), kGroup, v, s));
+    CHECK(s.localOutput);
+    CHECK(s.players.empty());  // no link to itself
+    CHECK(s.manualPlayers.empty());
+    mr::Settings on;
+    on.localOutput = true;
+    CHECK(!mr::applyGroupCommand(addCmd("192.168.1.5"), kGroup, {localSpeaker(true)}, on));  // it plays already
+}
+
+TEST(group_manager_the_speaker_of_the_server_counts_for_the_room) {
+    mr::Settings s;
+    s.localOutput = true;
+    for (int i = 0; i < 7; i++) s.players.push_back("p" + std::to_string(i));
+    CHECK(!mr::applyGroupCommand(addCmd("192.168.1.77", 8928, true), kGroup, {localSpeaker(true)}, s));  // 7 players and the speaker are 8
+    s.localOutput = false;
+    CHECK(mr::applyGroupCommand(addCmd("192.168.1.77"), kGroup, {localSpeaker(false)}, s));
+}
+
+TEST(group_manager_when_the_speaker_does_not_work_it_is_pending_with_the_reason) {
+    GroupPlayerView l = localSpeaker(true, "error");
+    l.error = "the DAC is not ready";
+    sp::GroupManagerState s = mr::groupManagerState(kGroup, "Home", false, {l});
+    CHECK_STR(sp::validateGroupState(s), "");
+    CHECK(s.groups.empty());
+    CHECK_EQ(s.pending.size(), (size_t)1);
+    CHECK(s.pending[0].error);
+    CHECK_STR(s.pending[0].errorText, "the DAC is not ready");
+}

@@ -39,7 +39,7 @@ The settings, in short: `inputUrl` is an http:// or https:// address (MP3, FLAC,
 
 `_yaacc_group@v1` (see [yaacc-roles-for-sendspin](https://github.com/tobexyz/yaacc-roles-for-sendspin)): the state (`max_groups` 1, `max_players` 8, the players that are connected in the one group,
 the others in `pending_players`) and the commands `add_player` (`host`, `port`, optional `path` and `name`; a `group_id` is needed once a group exists, because a command without one asks for a second
-group) and `remove_player`. `move_player` and `rename_group` are not offered. The result of a command is the next state; a command that cannot work is ignored. `manualPlayers` in the settings
+group) and `remove_player`. `move_player` and `rename_group` are not offered. The speaker of this device (the DAC of the board) is a player of the group with the id `local` while *play here too* is on: `remove_player` for it switches it off, `add_player` with the address of the server itself switches it on. The result of a command is the next state; a command that cannot work is ignored. `manualPlayers` in the settings
 (`id`, `host`, `port`, `path`, `name`) holds the addresses of the players that were added this way; an entry goes when its id leaves `players`.
 
 The server dials the players it finds as `_sendspin._tcp` (server-initiated mode). Players that dial the server are not accepted yet.

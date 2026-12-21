@@ -1,5 +1,7 @@
 #include "group.h"
 
+#include <WiFi.h>
+
 #include "event_log.h"
 #include "group_manager.h"
 #include "group_volume.h"
@@ -33,6 +35,24 @@ void setLocal(const char* key, const sp::Json& value) {
 /// The players the operator chose, as their links report them.
 std::vector<mr::GroupPlayerView> playerViews() {
     std::vector<mr::GroupPlayerView> views;
+    {
+        // the speaker of this device is a player of the group like the others (first, so that it always has its place among the 8)
+        mr::Settings settings = state::settings();
+        mr::GroupPlayerView local;
+        local.id = mr::kLocalPlayerId;
+        local.name = settings.deviceName + " (this device)";
+        local.address = WiFi.localIP().toString().c_str();
+        local.selected = settings.localOutput;
+        if (!settings.localOutput) {
+            local.state = "not in the group";
+        } else if (local_output::enabled()) {
+            local.state = stream::running() ? "streaming" : "ready";
+        } else {
+            local.state = "error";
+            local.error = "the DAC is not ready";
+        }
+        views.push_back(local);
+    }
     for (const players::Entry& e : players::list()) {
         if (!e.selected && !e.found) continue;
         mr::GroupPlayerView v;
@@ -134,6 +154,7 @@ void handleGroupCommand(const sp::GroupCommand& c, const std::string& groupId) {
     // only what the command can change goes into the patch
     sp::Json full = next.toJson(true);
     sp::Json patch = sp::Json::object();
+    patch.set("localOutput", *full.get("localOutput"));
     patch.set("players", *full.get("players"));
     patch.set("manualPlayers", *full.get("manualPlayers"));
     patch.set("playerDelays", *full.get("playerDelays"));
@@ -144,6 +165,7 @@ void handleGroupCommand(const sp::GroupCommand& c, const std::string& groupId) {
     }
     event_log::add("controller: %s %s", c.kind == sp::GroupCommand::Kind::AddPlayer ? "added player" : "removed player",
                    c.kind == sp::GroupCommand::Kind::AddPlayer ? c.host.c_str() : c.playerId.c_str());
+    local_output::applySettings();  // the speaker of this device may have been switched on or off
     players::applySettings();
 }
 

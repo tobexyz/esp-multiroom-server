@@ -10,6 +10,8 @@
 namespace mr {
 
 constexpr int kMaxGroupPlayers = 8;
+/// The id of the speaker of the server itself in the group state (the DAC of the board). Removing it switches the speaker off, adding the address of the server itself switches it on.
+constexpr const char* kLocalPlayerId = "local";
 
 /// One player that the operator chose (in the settings), as its link reports it.
 struct GroupPlayerView {

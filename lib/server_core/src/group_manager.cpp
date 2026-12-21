@@ -62,9 +62,11 @@ sp::GroupManagerState groupManagerState(const std::string& groupId, const std::s
 
 bool applyGroupCommand(const sp::GroupCommand& c, const std::string& groupId, const std::vector<GroupPlayerView>& current, Settings& settings) {
     auto chosen = [&](const std::string& id) { return std::find(settings.players.begin(), settings.players.end(), id) != settings.players.end(); };
+    // the speaker of the server counts for the room like a player
+    int taken = (int)settings.players.size() + (settings.localOutput ? 1 : 0);
     if (c.kind == sp::GroupCommand::Kind::AddPlayer) {
         std::string id = lower(c.host);
-        if (id.empty() || id.size() > 63 || chosen(id) || (int)settings.players.size() >= kMaxGroupPlayers) return false;
+        if (id.empty() || id.size() > 63 || chosen(id) || taken >= kMaxGroupPlayers) return false;
         // a player that is connected makes a group; with one running, the player has to join it (a second group is more than the server runs)
         bool groupExists = false;
         for (const GroupPlayerView& p : current) groupExists = groupExists || connected(p);
@@ -74,6 +76,10 @@ bool applyGroupCommand(const sp::GroupCommand& c, const std::string& groupId, co
         for (const GroupPlayerView& p : current) {
             if (p.address.empty() || lower(p.address) != id) continue;
             if (p.selected || chosen(p.id)) return false;  // it is in the group already
+            if (p.id == kLocalPlayerId) {
+                settings.localOutput = true;  // the address of the server itself: its own speaker, not a connection to itself
+                return true;
+            }
             settings.players.push_back(p.id);
             return true;
         }
@@ -88,6 +94,11 @@ bool applyGroupCommand(const sp::GroupCommand& c, const std::string& groupId, co
         return true;
     }
     if (c.kind == sp::GroupCommand::Kind::RemovePlayer) {
+        if (c.playerId == kLocalPlayerId) {
+            if (!settings.localOutput) return false;
+            settings.localOutput = false;
+            return true;
+        }
         if (!chosen(c.playerId)) return false;
         settings.players.erase(std::remove(settings.players.begin(), settings.players.end(), c.playerId), settings.players.end());
         for (size_t i = 0; i < settings.manualPlayers.size();) {
