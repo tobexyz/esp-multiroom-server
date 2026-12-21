@@ -8,6 +8,15 @@
 
 namespace mr {
 
+/// A player that the operator (or a controller, with the group manager role) added by its address, not found by mDNS. Its id is in Settings::players too.
+struct ManualPlayer {
+    std::string id;    // the host in lower case: the id of the player in the group
+    std::string host;  // an IPv4 address or a name the device can resolve
+    int port = 8928;
+    std::string path = "/sendspin";
+    std::string name;  // a name for it until it has told its own; may be empty
+};
+
 struct Settings {
     // the device
     std::string deviceName = "ESP Multiroom Server";
@@ -26,6 +35,8 @@ struct Settings {
 
     // the players of the group: the names they announce with mDNS (at most 8)
     std::vector<std::string> players;
+    // the addresses of players that are added by hand (at most 8); an entry whose id is not in players is dropped
+    std::vector<ManualPlayer> manualPlayers;
     // the output delay of a player that the operator chose (0 to 5000 ms), by the id of the player; a player that is not in it keeps its own value (at most 8)
     std::map<std::string, int> playerDelays;
 

@@ -18,6 +18,10 @@ web server, store, audio output: nothing of Sendspin) and [esp-sendspin-device](
   the device is on your network. Not supported: HLS (it is AAC in transport-stream segments; there is no AAC decoder) and Ogg/Opus.
 * **Players**: it dials the Sendspin players it finds on the network (mDNS `_sendspin._tcp`) that you tick. A player that is not reachable is tried again after 2, 4, 8 and then every 16 seconds, at once
   when it shows up at another address. Players that dial the server themselves are not accepted yet.
+* **Players added by a controller** (role `_yaacc_group@v1`, specified in [yaacc-roles-for-sendspin](https://github.com/tobexyz/yaacc-roles-for-sendspin)): a controller that offers the role is told the
+  players (those that are connected are the group, the others are pending, with the reason if they failed) and may add a player by its address or let one go. The server runs one group of at most 8
+  players, so it offers `add_player` and `remove_player` only. An added player is stored like a ticked one (with its address) and is dialled the same way. A name is resolved with the DNS of your
+  network.
 * **Volume and delay of each player** (*Stream* tab): the volume and mute of one player, and an output delay (0-5000 ms) that is stored per player and sent again after each connection; without a value
   the player keeps its own delay. The group volume of a controller moves all players by the algorithm of the specification.
 * **Controllers** (YAACC, Music Assistant style clients): play, stop, volume and mute of the group; a controller that also shows what plays (YAACC does) is told the title and artist of the stream (a

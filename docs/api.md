@@ -12,7 +12,7 @@ If a password is set, every route needs HTTP Basic authentication, user `admin`.
 | `/` | GET | | the page |
 | `/api/status` | GET | | `fw`, `name`, `uptime`, `heap`, `psram`, `wifi{ssid,ap,ip,...}`, `input{state,error,title,station,format,bytes,reconnects,...}`, `players[]`, `controllers`, `dlna{...}`, `audio{...}`, `log[]` |
 | `/api/settings` | GET | | the settings (no password: `hasPassword`) |
-| `/api/settings` | POST | a patch: any of `deviceName`, `webPassword`, `controller`, `dlna`, `httpsInsecure`, `inputUrl`, `autoplay`, `players`, `playerDelays`, `localOutput`, `output`, `volume`, `muted`, `outputDelayMs` | `{ok, settings, needsRestart}`; nothing changes if one member is wrong |
+| `/api/settings` | POST | a patch: any of `deviceName`, `webPassword`, `controller`, `dlna`, `httpsInsecure`, `inputUrl`, `autoplay`, `players`, `manualPlayers`, `playerDelays`, `localOutput`, `output`, `volume`, `muted`, `outputDelayMs` | `{ok, settings, needsRestart}`; nothing changes if one member is wrong |
 | `/api/play` | POST | | starts the address of the settings |
 | `/api/stop` | POST | | stops the input |
 | `/api/tone` | POST | `{channel:"left"\|"right"\|"both"}` | plays the test tone on the speaker of the board |
@@ -36,6 +36,11 @@ The settings, in short: `inputUrl` is an http:// or https:// address (MP3, FLAC,
 `ws://<host>:8928/sendspin`, announced as `_sendspin-server._tcp` (switch *Controllers*). The connection is encrypted (Noise `KKpsk2`, both cipher suites). A client that offers `controller@v1` gets
 `supported_commands` (`play`, `pause` = stop, `stop`, `volume`, `mute` where a player can) and the volume and mute of the group; `metadata@v1`: the title and artist of the stream (a station's
 "Artist - Title" is split), the station as the album, and the position of a running stream. Clients are held until you approve or pair them (see the README).
+
+`_yaacc_group@v1` (see [yaacc-roles-for-sendspin](https://github.com/tobexyz/yaacc-roles-for-sendspin)): the state (`max_groups` 1, `max_players` 8, the players that are connected in the one group,
+the others in `pending_players`) and the commands `add_player` (`host`, `port`, optional `path` and `name`; a `group_id` is needed once a group exists, because a command without one asks for a second
+group) and `remove_player`. `move_player` and `rename_group` are not offered. The result of a command is the next state; a command that cannot work is ignored. `manualPlayers` in the settings
+(`id`, `host`, `port`, `path`, `name`) holds the addresses of the players that were added this way; an entry goes when its id leaves `players`.
 
 The server dials the players it finds as `_sendspin._tcp` (server-initiated mode). Players that dial the server are not accepted yet.
 

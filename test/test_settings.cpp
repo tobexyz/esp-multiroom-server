@@ -196,3 +196,57 @@ TEST(settings_autoplay_starts_once_on_the_network_of_the_user_when_there_is_an_a
     s.inputUrl.clear();
     CHECK(!mr::shouldAutoplay(s, true, false));
 }
+
+TEST(settings_manual_players_are_validated_stored_and_follow_the_players) {
+    mr::Settings s;
+    sp::Json ok;
+    sp::Json::parse("{\"players\":[\"a\",\"b\"],\"manualPlayers\":[{\"id\":\"a\",\"host\":\"10.0.0.2\",\"port\":8928,\"path\":\"/sendspin\",\"name\":\"A\"}]}", ok);
+    std::string err;
+    CHECK(s.apply(ok, &err));
+    CHECK_EQ(s.manualPlayers.size(), (size_t)1);
+    CHECK_STR(s.manualPlayers[0].host, "10.0.0.2");
+    sp::Json out = s.toJson(true);
+    CHECK_EQ(out.get("manualPlayers")->size(), (size_t)1);
+    CHECK_STR(out.get("manualPlayers")->at(0).get("name")->asString(), "A");
+    mr::Settings back;
+    CHECK(back.apply(out, &err));
+    CHECK_EQ(back.manualPlayers.size(), (size_t)1);
+    CHECK_EQ(back.manualPlayers[0].port, 8928);
+    // a player that leaves the group takes its address with it
+    sp::Json drop;
+    sp::Json::parse("{\"players\":[\"b\"]}", drop);
+    CHECK(s.apply(drop, &err));
+    CHECK(s.manualPlayers.empty());
+}
+
+TEST(settings_manual_players_wrong_members_change_nothing) {
+    const char* bad[] = {
+        "{\"manualPlayers\":{}}",
+        "{\"players\":[\"a\"],\"manualPlayers\":[{\"id\":\"a\",\"host\":\"\",\"port\":1}]}",
+        "{\"players\":[\"a\"],\"manualPlayers\":[{\"id\":\"a\",\"host\":\"h\",\"port\":0}]}",
+        "{\"players\":[\"a\"],\"manualPlayers\":[{\"id\":\"a\",\"host\":\"h\",\"port\":70000}]}",
+        "{\"players\":[\"a\"],\"manualPlayers\":[{\"id\":\"a\",\"host\":\"h\",\"port\":1,\"path\":\"sendspin\"}]}",
+        "{\"players\":[\"a\"],\"manualPlayers\":[{\"id\":\"\",\"host\":\"h\",\"port\":1}]}",
+        "{\"players\":[\"a\"],\"manualPlayers\":[{\"host\":\"h\",\"port\":1}]}",
+        "{\"players\":[\"a\"],\"manualPlayers\":[{\"id\":\"a\",\"host\":\"h\",\"port\":1},{\"id\":\"a\",\"host\":\"i\",\"port\":1}]}",
+    };
+    for (const char* text : bad) {
+        mr::Settings s;
+        sp::Json patch;
+        sp::Json::parse(text, patch);
+        std::string err;
+        if (s.apply(patch, &err)) printf("  accepted: %s\n", text);
+        CHECK(!s.apply(patch, &err));
+        CHECK(s.manualPlayers.empty());
+    }
+    mr::Settings many;
+    std::string list = "[", ids = "[";
+    for (int i = 0; i < 9; i++) {
+        list += std::string(i ? "," : "") + "{\"id\":\"p" + std::to_string(i) + "\",\"host\":\"h\",\"port\":1}";
+        ids += std::string(i ? "," : "") + "\"p" + std::to_string(i) + "\"";
+    }
+    sp::Json patch;
+    sp::Json::parse("{\"players\":" + ids + "],\"manualPlayers\":" + list + "]}", patch);
+    std::string err;
+    CHECK(!many.apply(patch, &err));  // at most 8
+}

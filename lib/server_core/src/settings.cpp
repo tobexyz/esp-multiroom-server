@@ -59,6 +59,36 @@ bool Settings::apply(const sp::Json& patch, std::string* error) {
         }
         next.players = list;
     }
+    if ((v = patch.get("manualPlayers")) != nullptr) {
+        if (!v->isArray() || v->size() > 8) return fail("manualPlayers must be a list of at most 8 players");
+        std::vector<ManualPlayer> list;
+        for (size_t i = 0; i < v->size(); i++) {
+            const sp::Json& item = v->at(i);
+            ManualPlayer m;
+            const sp::Json* id = item.isObject() ? item.get("id") : nullptr;
+            const sp::Json* host = item.isObject() ? item.get("host") : nullptr;
+            const sp::Json* port = item.isObject() ? item.get("port") : nullptr;
+            const sp::Json* path = item.isObject() ? item.get("path") : nullptr;
+            const sp::Json* name = item.isObject() ? item.get("name") : nullptr;
+            if (id == nullptr || !id->isString() || id->asString().empty() || id->asString().size() > 63) return fail("the id of a manual player must have 1 to 63 characters");
+            if (host == nullptr || !host->isString() || host->asString().empty() || host->asString().size() > 255) return fail("the host of a manual player must have 1 to 255 characters");
+            if (port == nullptr || !port->isInt() || port->asInt() < 1 || port->asInt() > 65535) return fail("the port of a manual player must be 1 to 65535");
+            if (path != nullptr && (!path->isString() || path->asString().empty() || path->asString()[0] != '/' || path->asString().size() > 255)) {
+                return fail("the path of a manual player must start with / and have at most 255 characters");
+            }
+            if (name != nullptr && (!name->isString() || name->asString().size() > 64)) return fail("the name of a manual player must have at most 64 characters");
+            m.id = id->asString();
+            m.host = host->asString();
+            m.port = (int)port->asInt();
+            if (path != nullptr) m.path = path->asString();
+            if (name != nullptr) m.name = name->asString();
+            for (const ManualPlayer& other : list) {
+                if (other.id == m.id) return fail("a manual player is there twice");
+            }
+            list.push_back(m);
+        }
+        next.manualPlayers = list;
+    }
     if ((v = patch.get("playerDelays")) != nullptr) {
         if (!v->isObject() || v->size() > 8) return fail("playerDelays must be an object of at most 8 players");
         std::map<std::string, int> delays;
@@ -96,6 +126,17 @@ bool Settings::apply(const sp::Json& patch, std::string* error) {
         if (!v->isInt() || v->asInt() < 0 || v->asInt() > 5000) return fail("the output delay must be 0 to 5000 ms");
         next.outputDelayMs = (int)v->asInt();
     }
+    // an address belongs to a player of the group: when the player leaves, the address goes
+    std::vector<ManualPlayer> kept;
+    for (const ManualPlayer& m : next.manualPlayers) {
+        for (const std::string& id : next.players) {
+            if (id == m.id) {
+                kept.push_back(m);
+                break;
+            }
+        }
+    }
+    next.manualPlayers = kept;
     *this = next;
     return true;
 }
@@ -112,6 +153,17 @@ sp::Json Settings::toJson(bool secrets) const {
     sp::Json list = sp::Json::array();
     for (const std::string& id : players) list.push(sp::Json::string(id));
     j.set("players", list);
+    sp::Json manual = sp::Json::array();
+    for (const ManualPlayer& m : manualPlayers) {
+        sp::Json e = sp::Json::object();
+        e.set("id", sp::Json::string(m.id));
+        e.set("host", sp::Json::string(m.host));
+        e.set("port", sp::Json::integer(m.port));
+        e.set("path", sp::Json::string(m.path));
+        if (!m.name.empty()) e.set("name", sp::Json::string(m.name));
+        manual.push(e);
+    }
+    j.set("manualPlayers", manual);
     sp::Json delays = sp::Json::object();
     for (const auto& d : playerDelays) delays.set(d.first.c_str(), sp::Json::integer(d.second));
     j.set("playerDelays", delays);

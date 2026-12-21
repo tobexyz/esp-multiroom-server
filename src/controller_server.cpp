@@ -24,8 +24,12 @@ std::atomic<int> gConnected{0};
 const int kMaxControllers = 2;
 
 struct Listener : clients::Listener {
-    Listener() : clients::Listener("controller") {}
+    explicit Listener(const std::string& groupId) : clients::Listener("controller"), groupId_(groupId) {}
     void onControllerCommand(const sp::ControllerCommand& c) override { group::handleCommand(c); }
+    void onGroupCommand(const sp::GroupCommand& c) override { group::handleGroupCommand(c, groupId_); }
+
+private:
+    std::string groupId_;
 };
 
 /// The id of the group: stable over restarts (the hash of the key of this device), 43 characters of base64url.
@@ -61,17 +65,19 @@ void serve(WiFiClient* heapClient) {
     cfg.servePlayer = false;
     cfg.serveController = true;
     cfg.serveMetadata = true;  // a controller that also shows what plays (YAACC does) gets the title
+    cfg.serveGroup = true;     // a controller that manages the players (the role _yaacc_group@v1) is told them and may add and remove
     cfg.groupId = groupId(cfg.staticPublic);
     cfg.groupName = settings.deviceName;
     clients::Provider provider("");  // a controller is never approved by a name: the operator pairs it or approves it
     cfg.credentials = &provider;
     sp::ServerSession session(cfg, hooks);
-    Listener listener;
+    Listener listener(cfg.groupId);
     listener.attach(&session);
     session.setListener(&listener);
     clients::Live live("controller");
     session.setControllerState(group::controllerState());
     session.setMetadata(group::trackMetadata());
+    session.setGroupState(group::managerState(cfg.groupId));
     session.setGroup(group::playing(), settings.deviceName);
     sp::WsReader reader(1 << 14, true);  // the frames of a client are masked
     session.start();
@@ -112,6 +118,7 @@ void serve(WiFiClient* heapClient) {
             lastState = millis();
             session.setControllerState(group::controllerState());  // sent only when it changed
             session.setMetadata(group::trackMetadata());           // likewise (a moving position is not a change)
+            session.setGroupState(group::managerState(cfg.groupId));  // likewise: the players that connect or fail
             session.setGroup(group::playing(), state::settings().deviceName);
         }
         delay(5);

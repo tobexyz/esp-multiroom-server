@@ -1,6 +1,7 @@
 #include "group.h"
 
 #include "event_log.h"
+#include "group_manager.h"
 #include "group_volume.h"
 #include "input_task.h"
 #include "local_output.h"
@@ -27,6 +28,28 @@ void setLocal(const char* key, const sp::Json& value) {
     patch.set(key, value);
     std::string err;
     state::changeSettings(patch, &err);
+}
+
+/// The players the operator chose, as their links report them.
+std::vector<mr::GroupPlayerView> playerViews() {
+    std::vector<mr::GroupPlayerView> views;
+    for (const players::Entry& e : players::list()) {
+        if (!e.selected) continue;
+        mr::GroupPlayerView v;
+        v.id = e.id;
+        if (e.hasLink) {
+            v.name = e.link.name;
+            v.state = e.link.state;
+            v.error = e.link.error;
+        } else {
+            // chosen, but there is no link: the server makes at most 8 links until it restarts
+            v.name = e.name == e.id ? "" : e.name;
+            v.state = "error";
+            v.error = "no free link for this player until the server restarts";
+        }
+        views.push_back(v);
+    }
+    return views;
 }
 
 }  // namespace
@@ -88,6 +111,32 @@ void handleCommand(const sp::ControllerCommand& c) {
         }
         if (local) setLocal("muted", sp::Json::boolean(c.mute == 1));
     }
+}
+
+sp::GroupManagerState managerState(const std::string& groupId) {
+    return mr::groupManagerState(groupId, state::settings().deviceName, playing(), playerViews());
+}
+
+void handleGroupCommand(const sp::GroupCommand& c, const std::string& groupId) {
+    mr::Settings next = state::settings();
+    if (!mr::applyGroupCommand(c, groupId, playerViews(), next)) {
+        event_log::add("controller: group command without effect");
+        return;
+    }
+    // only what the command can change goes into the patch
+    sp::Json full = next.toJson(true);
+    sp::Json patch = sp::Json::object();
+    patch.set("players", *full.get("players"));
+    patch.set("manualPlayers", *full.get("manualPlayers"));
+    patch.set("playerDelays", *full.get("playerDelays"));
+    std::string err;
+    if (!state::changeSettings(patch, &err)) {
+        event_log::add("controller: group command refused (%s)", err.c_str());
+        return;
+    }
+    event_log::add("controller: %s %s", c.kind == sp::GroupCommand::Kind::AddPlayer ? "added player" : "removed player",
+                   c.kind == sp::GroupCommand::Kind::AddPlayer ? c.host.c_str() : c.playerId.c_str());
+    players::applySettings();
 }
 
 }  // namespace group

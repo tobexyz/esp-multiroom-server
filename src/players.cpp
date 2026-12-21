@@ -20,6 +20,7 @@ struct Known {
     uint16_t port = 8928;
     std::string path = "/sendspin";
     uint32_t seen = 0;
+    bool manual = false;  // added by its address (settings.manualPlayers), not found by the search
 };
 
 SemaphoreHandle_t gMutex = nullptr;
@@ -32,6 +33,40 @@ std::string idOf(const String& host, const IPAddress& ip) {
     std::string id = host.c_str();
     for (char& c : id) c = (char)tolower((unsigned char)c);
     return id.empty() ? std::string(ip.toString().c_str()) : id;
+}
+
+/// The players that were added by their address: the address is resolved (a name needs the DNS, so not under the lock) and the links get it; those that are not in the
+/// settings any more are forgotten. Also runs with every search, so a name that could not be resolved yet is tried again.
+void resolveManual() {
+    if (gMutex == nullptr) return;
+    mr::Settings settings = state::settings();
+    std::vector<std::pair<std::string, Known>> resolved;
+    for (const mr::ManualPlayer& m : settings.manualPlayers) {
+        IPAddress ip;
+        if (!ip.fromString(m.host.c_str())) {
+            if (WiFi.status() != WL_CONNECTED || !WiFi.hostByName(m.host.c_str(), ip)) continue;
+        }
+        Known k;
+        k.ip = ip;
+        k.port = (uint16_t)m.port;
+        k.path = m.path;
+        k.name = m.name.empty() ? m.id : m.name;
+        k.seen = millis();
+        k.manual = true;
+        resolved.push_back(std::make_pair(m.id, k));
+    }
+    kit::Guard g(gMutex);
+    for (auto it = gKnown.begin(); it != gKnown.end();) {
+        bool keep = !it->second.manual;
+        for (const mr::ManualPlayer& m : settings.manualPlayers) keep = keep || m.id == it->first;
+        if (keep) ++it;
+        else it = gKnown.erase(it);
+    }
+    for (const auto& r : resolved) {
+        gKnown[r.first] = r.second;
+        auto link = gLinks.find(r.first);
+        if (link != gLinks.end()) link->second->setAddress(r.second.ip, r.second.port, r.second.path, r.second.name);
+    }
 }
 
 void search() {
@@ -51,7 +86,9 @@ void search() {
         if (path.length()) k.path = path.c_str();
         k.seen = millis();
         kit::Guard g(gMutex);
-        bool isNew = gKnown.find(id) == gKnown.end();
+        auto existing = gKnown.find(id);
+        if (existing != gKnown.end() && existing->second.manual) continue;  // an address that was given by hand wins over the announcement
+        bool isNew = existing == gKnown.end();
         gKnown[id] = k;
         if (isNew) event_log::add("player found: %s (%s)", k.name.c_str(), ip.toString().c_str());
         auto link = gLinks.find(id);
@@ -65,6 +102,7 @@ void task(void*) {
         if (gRescan || millis() - last > 10000 || last == 0) {
             gRescan = false;
             last = millis();
+            resolveManual();
             search();
         }
         vTaskDelay(pdMS_TO_TICKS(200));
@@ -83,6 +121,7 @@ void rescan() { gRescan = true; }
 
 void applySettings() {
     if (gMutex == nullptr) return;
+    resolveManual();
     mr::Settings settings = state::settings();
     std::vector<std::string> chosen = settings.players;
     kit::Guard g(gMutex);
