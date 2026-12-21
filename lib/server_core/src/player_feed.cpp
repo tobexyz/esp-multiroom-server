@@ -1,5 +1,7 @@
 #include "player_feed.h"
 
+#include <cstring>
+
 namespace mr {
 
 namespace {
@@ -16,6 +18,11 @@ void PlayerFeed::setReady(bool ready) {
     ready_ = ready;
 }
 
+void PlayerFeed::setFlac(bool allowed) {
+    Hold g(lock_);
+    flacAllowed_ = allowed;
+}
+
 void PlayerFeed::setDelay(int ms) {
     Hold g(lock_);
     delay_ = ms < 0 ? -1 : ms > 5000 ? 5000 : ms;
@@ -25,6 +32,7 @@ void PlayerFeed::setDelay(int ms) {
 void PlayerFeed::connectionEnded() {
     Hold g(lock_);
     ready_ = false;
+    codec_.clear();
     queue_.clear();
 }
 
@@ -77,7 +85,41 @@ PlayerFeed::Stats PlayerFeed::stats() {
     s.late = late_;
     s.dropped = queue_.dropped();
     s.error = error_;
+    s.codec = codec_;
+    s.encoded = encoded_;
     return s;
+}
+
+bool PlayerFeed::beginStream(sp::ServerSession& session, const sp::PcmFormat& format) {
+    bool allowed;
+    {
+        Hold g(lock_);
+        allowed = flacAllowed_;
+    }
+    encoder_.reset();
+    haveFrame_ = false;
+    if (allowed && format.bitDepth == 16 && (format.channels == 1 || format.channels == 2)) {
+        sp::OfferedFormat flac{"flac", format};
+        bool offered = false;
+        for (const sp::OfferedFormat& f : session.client().formats) offered = offered || f == flac;
+        if (offered) {
+            // a block is at most what a slot of the queue holds
+            size_t frames = queue_.slotBytes() / (size_t)format.frameBytes();
+            int maxBlock = frames < (size_t)sp::FlacEncoder::kMinBlockSize ? sp::FlacEncoder::kMinBlockSize
+                           : frames > (size_t)sp::FlacEncoder::kMaxBlockSize ? sp::FlacEncoder::kMaxBlockSize : (int)frames;
+            std::unique_ptr<sp::FlacEncoder> enc(new sp::FlacEncoder());
+            if (enc->init(format.sampleRate, format.channels, maxBlock) && session.startStream(flac, enc->header())) {
+                encoder_ = std::move(enc);
+                Hold g(lock_);
+                codec_ = "flac";
+                return true;
+            }
+        }
+    }
+    bool ok = session.startStream(sp::OfferedFormat{"pcm", format});
+    Hold g(lock_);
+    codec_ = ok ? "pcm" : "";
+    return ok;
 }
 
 void PlayerFeed::step(sp::ServerSession& session, int64_t nowMicros) {
@@ -109,9 +151,10 @@ void PlayerFeed::step(sp::ServerSession& session, int64_t nowMicros) {
     if (end || clear) {
         if (end) session.endStream();
         else session.clearStream(false, 0);
+        encoder_.reset();
     }
     if (start) {
-        bool ok = session.startStream(sp::OfferedFormat{"pcm", format});
+        bool ok = beginStream(session, format);
         if (!ok) {
             Hold g(lock_);
             wantStream_ = false;
@@ -125,7 +168,7 @@ void PlayerFeed::step(sp::ServerSession& session, int64_t nowMicros) {
         joined = wantStream_ && !session.streaming();
         format = format_;
     }
-    if (joined && !start) session.startStream(sp::OfferedFormat{"pcm", format});
+    if (joined && !start) beginStream(session, format);
 
     // the chunks: only those that can still be played
     for (int i = 0; i < 8; i++) {
@@ -144,7 +187,30 @@ void PlayerFeed::step(sp::ServerSession& session, int64_t nowMicros) {
             if (session.streaming()) late_++;
             continue;
         }
-        if (!session.sendChunk(ts, copy.data(), copy.size())) break;  // the player's buffer is full: again in a moment
+        const uint8_t* payload = copy.data();
+        size_t payloadLen = copy.size();
+        if (encoder_) {
+            // a chunk that the player's buffer did not take yet keeps its frame (and its number) for the next step
+            if (!haveFrame_ || frameTs_ != ts) {
+                size_t frameBytes = (size_t)format.frameBytes();
+                samples_.resize(copy.size() / 2);
+                memcpy(samples_.data(), copy.data(), samples_.size() * 2);
+                frame_.clear();
+                if (copy.size() % frameBytes != 0 || encoder_->encode(samples_.data(), (int)(copy.size() / frameBytes), frame_) == 0) {
+                    Hold g(lock_);  // not a chunk of whole frames: it cannot be played, the next one can
+                    queue_.pop();
+                    continue;
+                }
+                frameTs_ = ts;
+                haveFrame_ = true;
+                Hold g(lock_);
+                encoded_++;
+            }
+            payload = frame_.data();
+            payloadLen = frame_.size();
+        }
+        if (!session.sendChunk(ts, payload, payloadLen)) break;  // the player's buffer is full: again in a moment
+        haveFrame_ = false;
         Hold g(lock_);
         queue_.pop();
         chunks_++;

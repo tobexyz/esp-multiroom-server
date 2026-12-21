@@ -11,8 +11,8 @@ endif()
 add_compile_options(-Wall -Wextra -Wno-unused-parameter)
 
 set(ESP_SENDSPIN_CORE_DIR "" CACHE PATH "A checkout of esp-sendspin-core")
-# the commit of the server role (tag v1.1.0); keep it the one platformio.ini has
-set(ESP_SENDSPIN_CORE_TAG "v1.1.0" CACHE STRING "The commit, branch or tag fetched when there is no checkout")
+# the commit with the FLAC encoder (branch feat/flac-encoder of the core, until the owner tags it); keep it the one platformio.ini has
+set(ESP_SENDSPIN_CORE_TAG "a404edc6ff4e2d0d2941a78d5352397e05963724" CACHE STRING "The commit, branch or tag fetched when there is no checkout")
 if(NOT ESP_SENDSPIN_CORE_DIR AND EXISTS ${CMAKE_SOURCE_DIR}/../esp-sendspin-core/src/json.h)
   set(ESP_SENDSPIN_CORE_DIR ${CMAKE_SOURCE_DIR}/../esp-sendspin-core)
 endif()

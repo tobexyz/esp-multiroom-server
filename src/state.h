@@ -14,6 +14,8 @@ using Guard = kit::Guard;
 void init();
 
 mr::Settings settings();
+/// settings.flac, cheap to ask (the links ask before each step).
+bool flacEnabled();
 /// Validates, applies and stores the change. @return false with the reason in err
 bool changeSettings(const sp::Json& patch, std::string* err);
 void resetSettings();

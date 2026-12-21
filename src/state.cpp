@@ -1,5 +1,7 @@
 #include "state.h"
 
+#include <atomic>
+
 #include "audio_out.h"
 #include "store.h"
 
@@ -8,6 +10,7 @@ namespace state {
 namespace {
 SemaphoreHandle_t gSettingsMutex;
 mr::Settings gSettings;
+std::atomic<bool> gFlac{true};  // settings.flac, for the tasks of the links (they read it often)
 const char* kSettingsKey = "settings";  // the settings are one JSON text under one key of the store
 
 void loadSettings(mr::Settings& out) {
@@ -29,6 +32,7 @@ void publishControls(const mr::Settings& s) {
     c.volume = s.volume;
     c.muted = s.muted;
     audio_out::setControls(c);
+    gFlac = s.flac;
 }
 }  // namespace
 
@@ -37,6 +41,8 @@ void init() {
     loadSettings(gSettings);
     publishControls(gSettings);
 }
+
+bool flacEnabled() { return gFlac; }
 
 mr::Settings settings() {
     Guard g(gSettingsMutex);

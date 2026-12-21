@@ -22,9 +22,13 @@ struct Wire : sp::SessionHooks {
     int64_t* clock;
     int64_t offset;
     uint8_t counter = 1;
+    size_t binaryBytes = 0;  // all the binary messages that were sent
     Wire(int64_t* c, int64_t o) : clock(c), offset(o) {}
     void sendText(const std::string& t) override { texts.push_back(t); }
-    void sendBinary(const uint8_t* d, size_t n) override { binaries.emplace_back(d, d + n); }
+    void sendBinary(const uint8_t* d, size_t n) override {
+        binaries.emplace_back(d, d + n);
+        binaryBytes += n;
+    }
     int64_t nowMicros() override { return *clock + offset; }
     void randomBytes(uint8_t* out, size_t len) override {
         for (size_t i = 0; i < len; i++) out[i] = (uint8_t)(counter * 31 + i * 7 + 5);
@@ -83,7 +87,7 @@ struct Peer {
     mr::PlayerFeed feed;
     uint8_t serverKey[32], clientKey[32];
 
-    Peer(int64_t* clock, uint32_t bufferCapacity = 1024 * 1024, size_t slots = 24)
+    Peer(int64_t* clock, uint32_t bufferCapacity = 1024 * 1024, size_t slots = 24, bool flac = false)
         : serverWire(clock, 0), clientWire(clock, -5000000), queue(slots, 3840), feed(queue, lock) {
         for (int i = 0; i < 32; i++) {
             serverKey[i] = (uint8_t)(i * 3 + 1);
@@ -93,7 +97,7 @@ struct Peer {
         memcpy(cc.staticPrivate, clientKey, 32);
         sp::x25519Base(cc.staticPublic, clientKey);
         cc.name = "Peer";
-        playerCfg.supportsFlac = false;
+        playerCfg.supportsFlac = flac;
         playerCfg.bufferCapacity = bufferCapacity;
         role.reset(new sp::PlayerRole(playerCfg, sink));
         client.reset(new sp::Session(cc, clientWire));
@@ -169,8 +173,8 @@ struct Rig {
     mr::StreamEngine engine{ring, mr::StreamEngine::Config()};
     std::vector<std::unique_ptr<Peer>> peers;
 
-    Peer& add(uint32_t bufferCapacity = 1024 * 1024, size_t slots = 24) {
-        peers.emplace_back(new Peer(&now, bufferCapacity, slots));
+    Peer& add(uint32_t bufferCapacity = 1024 * 1024, size_t slots = 24, bool flac = false) {
+        peers.emplace_back(new Peer(&now, bufferCapacity, slots, flac));
         engine.addMember(&peers.back()->feed);
         return *peers.back();
     }
@@ -383,4 +387,146 @@ TEST(e2e_taking_the_delay_away_sends_nothing_and_a_new_connection_does_not_send_
     p.feed.setReady(true);
     p.feed.step(*p.server, r.now + 40000);
     CHECK(p.serverWire.binaries.empty());  // nothing is sent for a value that is not set
+}
+
+// ---- FLAC to the players that take it
+
+TEST(e2e_a_player_that_takes_flac_gets_flac_and_plays_the_same_audio_with_far_fewer_bytes_on_the_wire) {
+    Rig r;
+    Peer& pcm = r.add();                                       // takes PCM only
+    Peer& flac = r.add(1024 * 1024, 24, true);                 // takes FLAC and PCM
+    r.engine.setFormat(k48);
+    std::vector<uint8_t> audio = ramp(48000);
+    r.write(audio);
+    r.tick(400);
+    CHECK(pcm.sink.all() == audio);
+    CHECK(flac.sink.all() == audio);  // decoded by the player: the very same samples
+    CHECK_STR(pcm.feed.stats().codec, "pcm");
+    CHECK_STR(flac.feed.stats().codec, "flac");
+    CHECK_EQ(flac.sink.format.sampleRate, 48000);
+    CHECK_EQ(flac.sink.format.channels, 2);
+    CHECK(flac.serverWire.binaryBytes * 5 < pcm.serverWire.binaryBytes);  // a ramp is as easy as audio gets
+    CHECK_EQ(flac.sink.chunks.size(), pcm.sink.chunks.size());
+    for (size_t i = 0; i < flac.sink.chunks.size(); i++) CHECK_EQ(flac.sink.chunks[i].timestamp, pcm.sink.chunks[i].timestamp);
+}
+
+TEST(e2e_with_flac_switched_off_even_a_player_that_takes_it_gets_pcm) {
+    Rig r;
+    Peer& p = r.add(1024 * 1024, 24, true);
+    p.feed.setFlac(false);
+    r.engine.setFormat(k48);
+    std::vector<uint8_t> audio = ramp(24000);
+    r.write(audio);
+    r.tick(200);
+    CHECK(p.sink.all() == audio);
+    CHECK_STR(p.feed.stats().codec, "pcm");
+    CHECK(p.serverWire.binaryBytes > audio.size());
+}
+
+TEST(e2e_flac_music_like_noise_is_not_much_larger_than_pcm_and_arrives_intact) {
+    Rig r;
+    Peer& p = r.add(1024 * 1024, 24, true);
+    r.engine.setFormat(k48);
+    std::vector<uint8_t> audio(48000 * 4);
+    uint32_t x = 12345;
+    for (size_t i = 0; i < audio.size(); i++) {
+        x = x * 1664525u + 1013904223u;
+        audio[i] = (uint8_t)(x >> 24);
+    }
+    r.write(audio);
+    r.tick(400);
+    CHECK(p.sink.all() == audio);
+    CHECK_STR(p.feed.stats().codec, "flac");
+    CHECK(p.serverWire.binaryBytes < audio.size() * 105 / 100 + 20000);  // the headers of the chunks and the frames
+}
+
+TEST(e2e_a_flac_player_that_joins_a_running_stream_gets_a_flac_stream_from_its_first_chunk) {
+    Rig r;
+    Peer& a = r.add();
+    r.engine.setFormat(k48);
+    r.write(ramp(48000 * 3));
+    r.tick(100);
+    Peer& b = r.add(1024 * 1024, 24, true);
+    r.engine.joinMember(&b.feed);
+    r.tick(100);
+    CHECK_EQ(b.sink.starts, 1);
+    CHECK(b.sink.chunks.size() > 5);
+    CHECK_STR(b.feed.stats().codec, "flac");
+    // the samples of its chunks are the ones of the first player at the same times
+    for (const auto& c : b.sink.chunks) {
+        for (const auto& d : a.sink.chunks) {
+            if (d.timestamp == c.timestamp) CHECK(d.data == c.data);
+        }
+    }
+}
+
+TEST(e2e_a_stream_that_starts_again_after_a_stall_is_flac_again_and_decodes_from_its_first_frame) {
+    Rig r;
+    Peer& p = r.add(1024 * 1024, 24, true);
+    r.engine.setFormat(k48);
+    r.write(ramp(24000));
+    r.tick(400);
+    CHECK_EQ(p.sink.starts, 1);
+    size_t before = p.sink.chunks.size();
+    r.write(ramp(24000, 24000));
+    r.tick(300);
+    CHECK_EQ(p.sink.starts, 2);
+    CHECK(p.sink.chunks.size() > before);
+    CHECK_STR(p.feed.stats().codec, "flac");
+    std::vector<uint8_t> want = ramp(48000);
+    std::vector<uint8_t> got = p.sink.all();
+    CHECK_EQ(got.size(), want.size());
+    CHECK(got == want);
+}
+
+TEST(e2e_flac_at_44100_hz_with_blocks_of_882_frames_arrives_intact) {
+    Rig r;
+    Peer& p = r.add(1024 * 1024, 24, true);
+    r.engine.setFormat(sp::PcmFormat{44100, 2, 16});
+    r.write(ramp(44100));
+    r.tick(300);
+    CHECK_EQ(p.sink.format.sampleRate, 44100);
+    CHECK_STR(p.feed.stats().codec, "flac");
+    CHECK(p.sink.all() == ramp(44100));
+}
+
+TEST(e2e_a_flac_player_with_a_small_buffer_gets_each_chunk_encoded_once_however_often_it_is_offered) {
+    Rig r;
+    Peer& p = r.add(3 * (3840 + 13), 24, true);  // room for a few chunks only: the feed offers the same chunk again and again
+    r.engine.setFormat(k48);
+    std::vector<uint8_t> noise(48000 * 4);  // noise does not shrink: each frame is as large as the PCM
+    uint32_t x = 777;
+    for (size_t i = 0; i < noise.size(); i++) {
+        x = x * 1664525u + 1013904223u;
+        noise[i] = (uint8_t)(x >> 24);
+    }
+    r.write(noise);
+    r.tick(500);
+    CHECK(p.server->stats().refused > 0);
+    mr::PlayerFeed::Stats st = p.feed.stats();
+    CHECK(st.chunks > 5);
+    CHECK(st.encoded <= st.chunks + 1);  // the one that waits for room is encoded already
+    CHECK_STR(st.codec, "flac");
+}
+
+TEST(e2e_after_the_connection_ended_the_feed_names_no_codec) {
+    Rig r;
+    Peer& p = r.add(1024 * 1024, 24, true);
+    r.engine.setFormat(k48);
+    r.write(ramp(24000));
+    r.tick(100);
+    CHECK_STR(p.feed.stats().codec, "flac");
+    p.feed.connectionEnded();
+    CHECK_STR(p.feed.stats().codec, "");
+}
+
+TEST(e2e_a_format_that_the_player_offers_neither_as_pcm_nor_as_flac_is_refused_and_no_codec_is_named) {
+    Rig r;
+    Peer& p = r.add(1024 * 1024, 24, true);
+    r.engine.setFormat(sp::PcmFormat{96000, 2, 16});
+    r.write(ramp(96000));
+    r.tick(100);
+    CHECK_EQ(p.sink.starts, 0);
+    CHECK(!p.feed.stats().error.empty());
+    CHECK_STR(p.feed.stats().codec, "");
 }

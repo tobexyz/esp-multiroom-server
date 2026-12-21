@@ -30,6 +30,7 @@ public:
         uint32_t dropped = 0;   // chunks dropped because the player could not keep up
         uint32_t refused = 0;   // chunks the player's buffer had no room for
         uint32_t connections = 0;
+        std::string codec;      // "flac" or "pcm" while a stream runs to this player
     };
 
     explicit PlayerLink(const std::string& id);

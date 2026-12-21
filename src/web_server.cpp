@@ -95,6 +95,7 @@ void handleStatus() {
             p.set("late", sp::Json::integer(e.link.late));
             p.set("dropped", sp::Json::integer(e.link.dropped));
             p.set("refused", sp::Json::integer(e.link.refused));
+            p.set("codec", sp::Json::string(e.link.codec));
         }
         list.push(p);
     }

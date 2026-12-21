@@ -34,6 +34,7 @@ public:
     bool ok() const { return slots_ > 0; }
     bool empty() const { return count_ == 0; }
     size_t size() const { return count_; }
+    size_t slotBytes() const { return slotBytes_; }
     uint64_t dropped() const { return dropped_; }
 
     /// @return the number of chunks that were dropped to make room (0 or 1); (size_t)-1 if the chunk does not fit a slot

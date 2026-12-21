@@ -250,3 +250,23 @@ TEST(settings_manual_players_wrong_members_change_nothing) {
     std::string err;
     CHECK(!many.apply(patch, &err));  // at most 8
 }
+
+TEST(settings_flac_is_on_by_default_and_a_switch_of_its_own) {
+    mr::Settings s;
+    CHECK(s.flac);
+    CHECK(s.toJson(true).get("flac")->asBool());
+    sp::Json patch;
+    sp::Json::parse("{\"flac\":false}", patch);
+    std::string err;
+    CHECK(s.apply(patch, &err));
+    CHECK(!s.flac);
+    CHECK(!s.toJson(true).get("flac")->asBool());
+    sp::Json bad;
+    sp::Json::parse("{\"flac\":0}", bad);
+    CHECK(!s.apply(bad, &err));
+    CHECK(!err.empty());
+    // what is stored comes back
+    mr::Settings back;
+    CHECK(back.apply(s.toJson(true), &err));
+    CHECK(!back.flac);
+}

@@ -75,6 +75,7 @@ PlayerLink::Status PlayerLink::status() {
     s.dropped = (uint32_t)f.dropped;
     s.chunks = f.chunks;
     s.late = f.late;
+    s.codec = f.codec;
     if (!f.error.empty() && s.error.empty()) s.error = f.error;
     return s;
 }
@@ -225,6 +226,7 @@ bool PlayerLink::serve(WiFiClient& client) {
                 status_.name = session.client().name.empty() ? announcedName_ : session.client().name;
                 event_log::add("%s: ready (%s)", id_.c_str(), session.client().productName.c_str());
             }
+            feed_->setFlac(state::flacEnabled());
             feed_->step(session, esp_timer_get_time());  // the volume and mute, the commands of the stream, the chunks
         }
         if (millis() - lastPublish > 500) {
