@@ -2,6 +2,7 @@
 
 #include <WiFi.h>
 #include <cstring>
+#include <esp_heap_caps.h>
 #include <WiFiClientSecure.h>
 
 #include "event_log.h"
@@ -31,7 +32,11 @@ void publish(const char* state, const std::string& error = std::string()) {
     gStatus.state = state;
     gStatus.error = error;
     gStatus.wanted = gWanted;
-    if (again) event_log::add("input: reconnecting (%s)", error.c_str());
+    if (again) {
+        // an https connection needs a large block of the internal memory: the numbers show whether it was there
+        event_log::add("input: reconnecting (%s); internal heap free %u KB, largest block %u KB", error.c_str(), (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
+                       (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024));
+    }
 }
 
 bool stillWanted(uint32_t generation) { return gWanted && gGeneration == generation; }

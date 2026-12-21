@@ -106,7 +106,7 @@ bool PlayerFeed::beginStream(sp::ServerSession& session, const sp::PcmFormat& fo
         Hold g(lock_);
         allowed = flacAllowed_;
     }
-    encoder_.reset();
+    flacStream_ = false;
     haveFrame_ = false;
     if (chooseCodec(session.client().formats, format, allowed) == "flac") {
         sp::OfferedFormat flac{"flac", format};
@@ -114,9 +114,9 @@ bool PlayerFeed::beginStream(sp::ServerSession& session, const sp::PcmFormat& fo
         size_t frames = queue_.slotBytes() / (size_t)format.frameBytes();
         int maxBlock = frames < (size_t)sp::FlacEncoder::kMinBlockSize ? sp::FlacEncoder::kMinBlockSize
                        : frames > (size_t)sp::FlacEncoder::kMaxBlockSize ? sp::FlacEncoder::kMaxBlockSize : (int)frames;
-        std::unique_ptr<sp::FlacEncoder> enc(new sp::FlacEncoder());
-        if (enc->init(format.sampleRate, format.channels, maxBlock) && session.startStream(flac, enc->header())) {
-            encoder_ = std::move(enc);
+        if (!encoder_) encoder_.reset(new sp::FlacEncoder());
+        if (encoder_->init(format.sampleRate, format.channels, maxBlock) && session.startStream(flac, encoder_->header())) {
+            flacStream_ = true;
             Hold g(lock_);
             codec_ = "flac";
             return true;
@@ -157,7 +157,7 @@ void PlayerFeed::step(sp::ServerSession& session, int64_t nowMicros) {
     if (end || clear) {
         if (end) session.endStream();
         else session.clearStream(false, 0);
-        encoder_.reset();
+        flacStream_ = false;
     }
     if (start) {
         bool ok = beginStream(session, format);
@@ -179,7 +179,7 @@ void PlayerFeed::step(sp::ServerSession& session, int64_t nowMicros) {
     // the chunks: only those that can still be played
     for (int i = 0; i < 8; i++) {
         int64_t ts = 0;
-        std::vector<uint8_t> copy;
+        std::vector<uint8_t>& copy = copy_;
         {
             Hold g(lock_);
             const ChunkQueue::Item* item = queue_.front();
@@ -195,7 +195,7 @@ void PlayerFeed::step(sp::ServerSession& session, int64_t nowMicros) {
         }
         const uint8_t* payload = copy.data();
         size_t payloadLen = copy.size();
-        if (encoder_) {
+        if (flacStream_) {
             // a chunk that the player's buffer did not take yet keeps its frame (and its number) for the next step
             if (!haveFrame_ || frameTs_ != ts) {
                 size_t frameBytes = (size_t)format.frameBytes();

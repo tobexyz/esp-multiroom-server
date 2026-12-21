@@ -92,7 +92,9 @@ private:
     bool flacAllowed_ = true;
     std::string codec_;
     // used by the task of the link only
-    std::unique_ptr<sp::FlacEncoder> encoder_;  // while a FLAC stream runs
+    std::unique_ptr<sp::FlacEncoder> encoder_;  // made once and kept (its buffers are allocated once: no churn of the heap at every start of a stream)
+    bool flacStream_ = false;                   // the stream that runs is FLAC
+    std::vector<uint8_t> copy_;                 // the chunk that is offered, kept between the steps
     std::vector<int16_t> samples_;
     std::vector<uint8_t> frame_;
     int64_t frameTs_ = 0;
