@@ -530,3 +530,27 @@ TEST(e2e_a_format_that_the_player_offers_neither_as_pcm_nor_as_flac_is_refused_a
     CHECK(!p.feed.stats().error.empty());
     CHECK_STR(p.feed.stats().codec, "");
 }
+
+// ---- which codec: the order of the player decides
+
+TEST(choose_codec_follows_the_order_in_which_the_player_listed_its_formats) {
+    const sp::PcmFormat f{48000, 2, 16};
+    std::vector<sp::OfferedFormat> flacFirst = {{"flac", f}, {"pcm", f}};
+    std::vector<sp::OfferedFormat> pcmFirst = {{"pcm", f}, {"flac", f}};
+    CHECK_STR(mr::chooseCodec(flacFirst, f, true), "flac");
+    CHECK_STR(mr::chooseCodec(pcmFirst, f, true), "pcm");  // the phone puts PCM first: the most reliable one
+    CHECK_STR(mr::chooseCodec(flacFirst, f, false), "pcm");  // switched off
+}
+
+TEST(choose_codec_takes_only_what_covers_the_format) {
+    const sp::PcmFormat f48{48000, 2, 16}, f44{44100, 2, 16}, mono{48000, 1, 16}, deep{48000, 2, 24};
+    std::vector<sp::OfferedFormat> offers = {{"flac", f48}, {"pcm", f48}, {"pcm", f44}};
+    CHECK_STR(mr::chooseCodec(offers, f48, true), "flac");
+    CHECK_STR(mr::chooseCodec(offers, f44, true), "pcm");   // no FLAC for 44.1 kHz in this list
+    CHECK_STR(mr::chooseCodec(offers, mono, true), "");     // nothing for this format
+    CHECK_STR(mr::chooseCodec({{"flac", deep}}, deep, true), "");  // the encoder takes 16 bit only
+    const sp::PcmFormat six{48000, 6, 16};
+    CHECK_STR(mr::chooseCodec({{"flac", six}}, six, true), "");  // the encoder takes one or two channels
+    CHECK_STR(mr::chooseCodec({{"opus", f48}}, f48, true), "");    // not a codec of this server
+    CHECK_STR(mr::chooseCodec({}, f48, true), "");
+}

@@ -24,6 +24,10 @@ public:
     virtual void unlock() = 0;
 };
 
+/// The codec for a stream: the first of the formats the player listed (its preference first, as the protocol says) that covers {@code format} and that this server can
+/// make: "pcm", or "flac" if {@code flacAllowed} (and 16 bit, one or two channels). Empty: the player offers nothing that fits.
+std::string chooseCodec(const std::vector<sp::OfferedFormat>& offers, const sp::PcmFormat& format, bool flacAllowed);
+
 class PlayerFeed : public ChunkMember {
 public:
     struct Stats {

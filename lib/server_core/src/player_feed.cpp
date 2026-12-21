@@ -12,6 +12,16 @@ struct Hold {
 };
 }  // namespace
 
+std::string chooseCodec(const std::vector<sp::OfferedFormat>& offers, const sp::PcmFormat& format, bool flacAllowed) {
+    bool flacOk = flacAllowed && format.bitDepth == 16 && (format.channels == 1 || format.channels == 2);
+    for (const sp::OfferedFormat& o : offers) {
+        if (!(o.format == format)) continue;
+        if (o.codec == "pcm") return "pcm";
+        if (o.codec == "flac" && flacOk) return "flac";
+    }
+    return "";
+}
+
 void PlayerFeed::setReady(bool ready) {
     Hold g(lock_);
     if (ready && !ready_) delayDirty_ = delay_ >= 0;  // a new connection: the delay of the operator goes out again
@@ -98,22 +108,18 @@ bool PlayerFeed::beginStream(sp::ServerSession& session, const sp::PcmFormat& fo
     }
     encoder_.reset();
     haveFrame_ = false;
-    if (allowed && format.bitDepth == 16 && (format.channels == 1 || format.channels == 2)) {
+    if (chooseCodec(session.client().formats, format, allowed) == "flac") {
         sp::OfferedFormat flac{"flac", format};
-        bool offered = false;
-        for (const sp::OfferedFormat& f : session.client().formats) offered = offered || f == flac;
-        if (offered) {
-            // a block is at most what a slot of the queue holds
-            size_t frames = queue_.slotBytes() / (size_t)format.frameBytes();
-            int maxBlock = frames < (size_t)sp::FlacEncoder::kMinBlockSize ? sp::FlacEncoder::kMinBlockSize
-                           : frames > (size_t)sp::FlacEncoder::kMaxBlockSize ? sp::FlacEncoder::kMaxBlockSize : (int)frames;
-            std::unique_ptr<sp::FlacEncoder> enc(new sp::FlacEncoder());
-            if (enc->init(format.sampleRate, format.channels, maxBlock) && session.startStream(flac, enc->header())) {
-                encoder_ = std::move(enc);
-                Hold g(lock_);
-                codec_ = "flac";
-                return true;
-            }
+        // a block is at most what a slot of the queue holds
+        size_t frames = queue_.slotBytes() / (size_t)format.frameBytes();
+        int maxBlock = frames < (size_t)sp::FlacEncoder::kMinBlockSize ? sp::FlacEncoder::kMinBlockSize
+                       : frames > (size_t)sp::FlacEncoder::kMaxBlockSize ? sp::FlacEncoder::kMaxBlockSize : (int)frames;
+        std::unique_ptr<sp::FlacEncoder> enc(new sp::FlacEncoder());
+        if (enc->init(format.sampleRate, format.channels, maxBlock) && session.startStream(flac, enc->header())) {
+            encoder_ = std::move(enc);
+            Hold g(lock_);
+            codec_ = "flac";
+            return true;
         }
     }
     bool ok = session.startStream(sp::OfferedFormat{"pcm", format});

@@ -27,7 +27,7 @@ web server, store, audio output: nothing of Sendspin) and [esp-sendspin-device](
   Uncompressed 44.1 kHz stereo is 1.4 Mbit/s on the air for each player.
 * **FLAC to the players** (*Stream* tab, on by default, applies from the next start of a stream): a player that offers the stream format as FLAC (the speaker does) gets FLAC, which is about half of
   the bytes of PCM for music and almost nothing for silence; the samples are the same (FLAC is lossless). The chunks are encoded on the task of the link of each player (about 10 KB of memory for
-  each), the queue keeps PCM. A player that does not offer FLAC, or the switch off, gets PCM. The Status of a player on the Stream tab says which one it is (*streaming FLAC*).
+  each), the queue keeps PCM. The order of the player's own list decides (a player that lists PCM first, as the YAACC phone does, gets PCM). A player that does not offer FLAC, or the switch off, gets PCM. The Status of a player on the Stream tab says which one it is (*streaming FLAC*).
 * **Volume and delay of each player** (*Stream* tab): the volume and mute of one player, and an output delay (0-5000 ms) that is stored per player and sent again after each connection; without a value
   the player keeps its own delay. The group volume of a controller moves all players by the algorithm of the specification.
 * **Controllers** (YAACC, Music Assistant style clients): play, stop, volume and mute of the group; a controller that also shows what plays (YAACC does) is told the title and artist of the stream (a
