@@ -53,7 +53,7 @@ std::vector<mr::GroupPlayerView> playerViews() {
             // chosen, but there is no link: the server makes at most 8 links until it restarts
             v.name = e.name == e.id ? "" : e.name;
             v.state = "error";
-            v.error = "no free link for this player until the server restarts";
+            v.error = "not connected: the same device as another entry, or no free link left until the server restarts";
         }
         views.push_back(v);
     }
