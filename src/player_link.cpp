@@ -1,6 +1,7 @@
 #include "player_link.h"
 
 #include "backoff.h"
+#include "buffer_plan.h"
 
 #include <WiFi.h>
 #include <esp_heap_caps.h>
@@ -19,7 +20,6 @@
 
 namespace {
 
-const size_t kQueueSlots = 24;      // chunks of 20 ms: about half a second
 const size_t kSlotBytes = 3840;     // 20 ms of 48 kHz stereo 16 bit
 
 struct Listener : clients::Listener {
@@ -36,9 +36,11 @@ PlayerLink::PlayerLink(const std::string& id) : id_(id) {
     mutex_ = xSemaphoreCreateMutex();
     status_.id = id;
     status_.state = "waiting for the address";
-    uint8_t* memory = (uint8_t*)heap_caps_malloc(kQueueSlots * kSlotBytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-    queue_ = new mr::ChunkQueue(kQueueSlots, kSlotBytes, memory);
-    if (memory == nullptr) queue_ = new mr::ChunkQueue(kQueueSlots, kSlotBytes);  // its own memory in the heap
+    // the queue between the engine and this link holds the buffer at the players (see buffer_plan.h) and some more for a socket that stalls
+    size_t slots = (size_t)mr::playerQueueSlots(state::settings().bufferMs);
+    uint8_t* memory = (uint8_t*)heap_caps_malloc(slots * kSlotBytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (memory == nullptr) slots = 24;  // no PSRAM for it: a short queue in the heap
+    queue_ = memory != nullptr ? new mr::ChunkQueue(slots, kSlotBytes, memory) : new mr::ChunkQueue(slots, kSlotBytes);
     feed_ = new mr::PlayerFeed(*queue_, feedLock_);
 }
 

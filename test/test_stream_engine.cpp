@@ -229,3 +229,27 @@ TEST(engine_a_member_that_refuses_the_format_when_it_joins_gets_no_chunks) {
     e.tick(1300000);
     CHECK(refuses.chunks.empty());
 }
+
+// The buffer at the players: with the lead and the send-ahead of the setting (bufferMs), a chunk is out that long before it plays, so that a stall of the network that is
+// shorter than that is not heard.
+TEST(engine_with_a_long_buffer_sends_every_chunk_that_long_before_it_plays) {
+    mr::ByteRing ring(1 << 20);
+    mr::StreamEngine::Config c = config();
+    c.leadMicros = 1500000;
+    c.sendAheadMicros = 1500000;
+    mr::StreamEngine e(ring, c);
+    Member m;
+    e.addMember(&m);
+    e.setFormat(sp::PcmFormat{48000, 2, 16});
+    fillRing(ring, 100);  // two seconds
+    int64_t now = 10000000;
+    e.tick(now);
+    for (int i = 0; i < 40; i++) {
+        now += 20000;
+        e.tick(now);
+    }
+    CHECK(m.chunks.size() > 30);
+    CHECK_EQ(m.chunks[0].timestamp, (int64_t)11500000);  // the first sound is 1.5 s after the start
+    for (const Member::Got& g : m.chunks) CHECK(g.timestamp - now <= 1500000);  // never more ahead than the buffer
+    CHECK(m.chunks.back().timestamp - now >= 1500000 - 20000);                  // and the newest chunk is that far ahead, not less (it is the buffer that is full)
+}

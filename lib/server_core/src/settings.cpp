@@ -102,6 +102,10 @@ bool Settings::apply(const sp::Json& patch, std::string* error) {
         if (delays.size() > 8) return fail("playerDelays must be an object of at most 8 players");
         next.playerDelays = delays;
     }
+    if ((v = patch.get("bufferMs")) != nullptr) {
+        if (!v->isInt() || v->asInt() < kBufferMinMs || v->asInt() > kBufferMaxMs) return fail("the buffer must be 200 to 3000 ms");
+        next.bufferMs = (int)v->asInt();
+    }
     if ((v = patch.get("autoplay")) != nullptr) {
         if (!v->isBool()) return fail("autoplay must be true or false");
         next.autoplay = v->asBool();
@@ -167,6 +171,7 @@ sp::Json Settings::toJson(bool secrets) const {
     sp::Json delays = sp::Json::object();
     for (const auto& d : playerDelays) delays.set(d.first.c_str(), sp::Json::integer(d.second));
     j.set("playerDelays", delays);
+    j.set("bufferMs", sp::Json::integer(bufferMs));
     j.set("autoplay", sp::Json::boolean(autoplay));
     j.set("localOutput", sp::Json::boolean(localOutput));
     j.set("output", sp::Json::string(output));

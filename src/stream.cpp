@@ -5,6 +5,7 @@
 
 #include "event_log.h"
 #include "kit_guard.h"
+#include "state.h"
 
 namespace stream {
 
@@ -46,6 +47,9 @@ void begin() {
     }
     gRing = new mr::ByteRing(bytes, memory);
     mr::StreamEngine::Config config;
+    // the buffer at the players: a chunk goes out that long before it plays and the first sound is that long after the start; a stall of the Wi-Fi shorter than that is not heard
+    config.leadMicros = (int64_t)state::settings().bufferMs * 1000;
+    config.sendAheadMicros = config.leadMicros;
     gEngine = new mr::StreamEngine(*gRing, config);
     event_log::add("audio buffer: %u KB", (unsigned)(bytes / 1024));
     xTaskCreate(task, "stream", 4096, nullptr, 5, nullptr);

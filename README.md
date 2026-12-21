@@ -22,6 +22,9 @@ web server, store, audio output: nothing of Sendspin) and [esp-sendspin-device](
   players (those that are connected are the group, the others are pending, with the reason if they failed) and may add a player by its address or let one go. The server runs one group of at most 8
   players, so it offers `add_player` and `remove_player` only. An added player is stored like a ticked one (with its address) and is dialled the same way. A name is resolved with the DNS of your
   network.
+* **Buffer at the players** (*Stream* tab, 200 to 3000 ms, default 1500, applies after a restart): the audio goes out that long before it plays and the first sound begins that long after the
+  start. A stall of the Wi-Fi that is shorter than the buffer is not heard; a longer buffer helps a speaker that stutters (its Status tab shows *underruns*), at the price of a later start.
+  Uncompressed 44.1 kHz stereo is 1.4 Mbit/s on the air for each player.
 * **Volume and delay of each player** (*Stream* tab): the volume and mute of one player, and an output delay (0-5000 ms) that is stored per player and sent again after each connection; without a value
   the player keeps its own delay. The group volume of a controller moves all players by the algorithm of the specification.
 * **Controllers** (YAACC, Music Assistant style clients): play, stop, volume and mute of the group; a controller that also shows what plays (YAACC does) is told the title and artist of the stream (a
