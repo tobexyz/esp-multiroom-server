@@ -34,9 +34,17 @@ void setLocal(const char* key, const sp::Json& value) {
 std::vector<mr::GroupPlayerView> playerViews() {
     std::vector<mr::GroupPlayerView> views;
     for (const players::Entry& e : players::list()) {
-        if (!e.selected) continue;
+        if (!e.selected && !e.found) continue;
         mr::GroupPlayerView v;
         v.id = e.id;
+        v.selected = e.selected;
+        v.address = e.address.substr(0, e.address.rfind(':'));  // "192.168.1.20:8928": the host
+        if (!e.selected) {
+            v.name = e.name == e.id ? "" : e.name;
+            v.state = "not in the group";  // known, not in the group: only a controller that names its address picks it
+            views.push_back(v);
+            continue;
+        }
         if (e.hasLink) {
             v.name = e.link.name;
             v.state = e.link.state;

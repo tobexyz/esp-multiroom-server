@@ -34,7 +34,7 @@ sp::GroupManagerState groupManagerState(const std::string& groupId, const std::s
     std::vector<std::string> seen;
     size_t counted = 0;
     for (const GroupPlayerView& p : players) {
-        if (p.state == "not in the group" || counted >= (size_t)kMaxGroupPlayers) continue;
+        if (!p.selected || p.state == "not in the group" || counted >= (size_t)kMaxGroupPlayers) continue;
         if (std::find(seen.begin(), seen.end(), p.id) != seen.end()) continue;
         seen.push_back(p.id);
         counted++;
@@ -69,6 +69,14 @@ bool applyGroupCommand(const sp::GroupCommand& c, const std::string& groupId, co
         bool groupExists = false;
         for (const GroupPlayerView& p : current) groupExists = groupExists || connected(p);
         if (groupExists && !(c.hasGroupId && c.groupId == groupId)) return false;
+        // a device that the search found is one player: the controller names it by its address, the server knows it by its own id. A second entry for the same address would
+        // be a second connection to the same device, and a device takes one server at a time.
+        for (const GroupPlayerView& p : current) {
+            if (p.address.empty() || lower(p.address) != id) continue;
+            if (p.selected || chosen(p.id)) return false;  // it is in the group already
+            settings.players.push_back(p.id);
+            return true;
+        }
         ManualPlayer m;
         m.id = id;
         m.host = c.host;

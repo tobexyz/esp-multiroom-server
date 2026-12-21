@@ -17,6 +17,8 @@ struct GroupPlayerView {
     std::string name;   // as the player says it (empty: not known)
     std::string state;  // the state of the link: "ready", "streaming", "connecting", "handshaking", "waiting for the address", "waiting to connect again", "error", "not in the group"
     std::string error;  // why the last connection ended (empty: nothing)
+    std::string address;  // the host the player was found at (an IP address), empty if not known: a controller that adds this address means this player
+    bool selected = true;  // chosen in the settings; a player that is only known (found, not chosen) is not in the group state
 };
 
 /// The state for controllers. The players that are connected make the group (it does not exist while there is none), the others are pending. @param groupId the id the server

@@ -209,3 +209,62 @@ TEST(group_manager_the_other_commands_are_not_offered_and_change_nothing) {
     CHECK(!mr::applyGroupCommand(move, kGroup, {}, s));
     CHECK(!mr::applyGroupCommand(rename, kGroup, {}, s));
 }
+
+// ------------------------------------------------------------------ the same device twice
+
+namespace {
+GroupPlayerView known(const char* id, const char* address, bool selected, const char* state = "not in the group") {
+    GroupPlayerView v;
+    v.id = id;
+    v.address = address;
+    v.selected = selected;
+    v.state = state;
+    return v;
+}
+}  // namespace
+
+TEST(group_manager_a_player_that_mdns_found_is_chosen_by_its_own_id_when_a_controller_adds_its_address) {
+    std::vector<GroupPlayerView> current = {known("esp-speaker", "192.168.1.20", false)};
+    mr::Settings s;
+    CHECK(mr::applyGroupCommand(addCmd("192.168.1.20"), kGroup, current, s));
+    CHECK(s.players == std::vector<std::string>({"esp-speaker"}));  // the player the server knows, not a second entry for the same device
+    CHECK(s.manualPlayers.empty());
+}
+
+TEST(group_manager_adding_the_address_of_a_player_that_is_chosen_already_is_ignored) {
+    std::vector<GroupPlayerView> current = {known("esp-speaker", "192.168.1.20", true, "ready")};
+    mr::Settings s;
+    s.players.push_back("esp-speaker");
+    CHECK(!mr::applyGroupCommand(addCmd("192.168.1.20", 8928, true), kGroup, current, s));  // with the group named, so that only the duplicate is what refuses it
+    CHECK_EQ(s.players.size(), (size_t)1);
+    CHECK(s.manualPlayers.empty());
+}
+
+TEST(group_manager_the_address_is_compared_without_regard_to_case_and_a_new_address_still_makes_a_manual_player) {
+    std::vector<GroupPlayerView> current = {known("a", "Printer.local", false)};
+    mr::Settings s;
+    CHECK(mr::applyGroupCommand(addCmd("printer.LOCAL"), kGroup, current, s));
+    CHECK(s.players == std::vector<std::string>({"a"}));
+    mr::Settings t;
+    CHECK(mr::applyGroupCommand(addCmd("192.168.1.99"), kGroup, current, t));
+    CHECK_EQ(t.manualPlayers.size(), (size_t)1);
+}
+
+TEST(group_manager_choosing_a_found_player_obeys_the_room_and_the_group_rules) {
+    std::vector<GroupPlayerView> current = {known("esp-speaker", "192.168.1.20", false), view("x", "ready")};
+    mr::Settings s;
+    CHECK(!mr::applyGroupCommand(addCmd("192.168.1.20"), kGroup, current, s));  // a group runs: the player has to name it
+    CHECK(mr::applyGroupCommand(addCmd("192.168.1.20", 8928, true), kGroup, current, s));
+    mr::Settings full;
+    for (int i = 0; i < 8; i++) full.players.push_back("p" + std::to_string(i));
+    CHECK(!mr::applyGroupCommand(addCmd("192.168.1.20", 8928, true), kGroup, current, full));
+}
+
+TEST(group_manager_players_that_are_not_chosen_are_not_in_the_state) {
+    std::vector<GroupPlayerView> v = {known("esp-speaker", "192.168.1.20", false), view("kitchen", "ready")};
+    sp::GroupManagerState s = mr::groupManagerState(kGroup, "Home", false, v);
+    CHECK_EQ(s.groups[0].players.size(), (size_t)1);
+    CHECK(s.pending.empty());
+    std::vector<GroupPlayerView> w = {known("other", "192.168.1.21", false, "ready"), view("kitchen", "ready")};  // whatever its link says, a player that is not chosen is not listed
+    CHECK_EQ(mr::groupManagerState(kGroup, "Home", false, w).groups[0].players.size(), (size_t)1);
+}

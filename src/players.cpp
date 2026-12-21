@@ -104,6 +104,7 @@ void task(void*) {
             last = millis();
             resolveManual();
             search();
+            applySettings();  // the addresses are known now (or have changed): two chosen entries for one device are found and one of them is not connected
         }
         vTaskDelay(pdMS_TO_TICKS(200));
     }
@@ -133,7 +134,22 @@ void applySettings() {
             event_log::add("%s left the group", entry.first.c_str());
         }
     }
+    // a device takes one server at a time: two chosen entries that are the same address (a device found by its name and added by its address, for example) would be two
+    // connections to it, and the second would be turned away. The first one in the list is kept.
+    std::map<std::string, std::string> addressOwner;
     for (const std::string& id : chosen) {
+        auto k = gKnown.find(id);
+        if (k != gKnown.end()) {
+            std::string address = std::string(k->second.ip.toString().c_str()) + ":" + std::to_string(k->second.port);
+            auto owner = addressOwner.find(address);
+            if (owner != addressOwner.end()) {
+                auto twin = gLinks.find(id);
+                if (twin != gLinks.end() && twin->second->enabled()) twin->second->setEnabled(false);
+                event_log::add("%s is the same device as %s: not connected twice", id.c_str(), owner->second.c_str());
+                continue;
+            }
+            addressOwner[address] = id;
+        }
         PlayerLink* link;
         auto found = gLinks.find(id);
         if (found == gLinks.end()) {
