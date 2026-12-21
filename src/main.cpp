@@ -81,5 +81,6 @@ void setup() {
 void loop() {
     wifi_manager::loop();
     web_server::loop();
+    audio_out::loop();  // a change of the volume, the mute or the output (web page, controller, group volume) reaches the DAC here
     delay(2);
 }
