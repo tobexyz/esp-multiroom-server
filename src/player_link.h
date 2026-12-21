@@ -64,6 +64,7 @@ private:
     std::string id_;
     volatile bool enabled_ = false;
     volatile uint32_t addressVersion_ = 0;
+    volatile bool notAPlayer_ = false;  // the last connection ended because the device asks for no role this server serves: it is tried only every five minutes
 
     SemaphoreHandle_t mutex_ = nullptr;  // everything below
     IPAddress ip_;

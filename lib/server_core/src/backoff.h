@@ -15,6 +15,10 @@ public:
         wait_ = wait_ * 2 > kMaxSeconds ? kMaxSeconds : wait_ * 2;
         return w;
     }
+    /// A device that connected but asks for no role this server serves (a visualizer, a display) is not a player: it is tried again every five minutes, the steps of the
+    /// wait of a player that failed are not used up by it.
+    static constexpr int kNotAPlayerSeconds = 300;
+    int nextWaitSeconds(bool notAPlayer) { return notAPlayer ? kNotAPlayerSeconds : nextWaitSeconds(); }
     void reset() { wait_ = kFirstSeconds; }
 
 private:

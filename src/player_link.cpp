@@ -130,8 +130,11 @@ void PlayerLink::run() {
         } else {
             setState("waiting to connect again", "cannot connect to " + std::string(ip.toString().c_str()));
         }
-        if (wasGood) backoff.reset();  // it worked for a while: the next try is soon
-        int wait = backoff.nextWaitSeconds();
+        if (wasGood) {
+            backoff.reset();  // it worked for a while: the next try is soon
+            notAPlayer_ = false;
+        }
+        int wait = backoff.nextWaitSeconds(notAPlayer_);
         // the wait ends early when the group no longer wants this player or the search found it at another address (it is back, or moved)
         for (int i = 0; i < wait * 10 && enabled_; i++) {
             if (addressVersion_ != version) {
@@ -249,6 +252,10 @@ bool PlayerLink::serve(WiFiClient& client) {
         delay(2);
     }
     std::string why = session.closed() ? session.closeReason() : (!client.connected() ? "the player closed the connection" : hooks.failed() ? "the player does not read" : "left the group");
+    if (!good && session.closed() && session.closeReason() == "no role to serve") {
+        notAPlayer_ = true;
+        why = "this device is not a player (it asks for no audio role)";
+    }
     session.onDisconnected();
     event_log::add("%s: connection ended (%s)", id_.c_str(), why.c_str());
     feed_->connectionEnded();
