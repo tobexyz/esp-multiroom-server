@@ -61,6 +61,14 @@ Start with the server alone, then the speaker, then the visualizer: a problem is
   and the chunks are the parts that moved): `late` and `underruns` must not grow. If something is wrong with the new limit, the CI artifact has a second firmware, `yb-esp32-s3-dac-bulk1024/firmware.bin`, with the global limit of 1024 (the first version of this fix): flash it and compare.
 * **A switch of the sample rate of the speaker** (`switch to 44100 Hz: ok (N ms)` in the log) took **40 seconds** on the first run with the new limit, with the audio late and the stream restarting every 4 s afterwards. It should take about 100 ms. When it takes more than 500 ms the log has a second line `audio rate 44100: lock .. ms, bus .. ms, DAC .. ms, controls .. ms`: send both. The time is in the lock of the audio task, in the I2S bus, or in the DAC over I2C. **Cause found (2026-12-22):** the second run showed `lock 2171 ms, bus 0 ms, DAC 186 ms`: the audio task holds the lock for a whole block and takes it again at once, so the task that changes the rate (a lower priority) got it only by chance. Fixed in the kit (the audio task waits a tick while a change is waiting); the line should now show `lock` below 20 ms, or not appear.
 
+## The 1024 firmware is not an option (2026-12-22, three players, FLAC off)
+
+* With the global limit of 1024 the input read **15 KB/s of MP3 (0.6 times real time) with 86 to 89 % of its time in the decoder**, the stream ran dry 3 s after it started, the web page hung and the task watchdog
+  reset the device (`core 1 runs link`). The default firmware decoded at 4 times real time. The limit makes **everything** that malloc gives out above 1 KB slower, the packets of the Wi-Fi and TCP too.
+  The second firmware is removed from the CI. The Status tab now also shows the **lowest free internal memory since the start** (`lowest since start`): look at it after a few minutes of play.
+* The stacks are the biggest users of the internal memory (about 100 KB): input 24 KB, links 10 KB each (was 16, then 12; 7 KB used), a task of 12 KB for each controller connection (was 16 KB; the line
+  `controller ended` says how much of it was never used), stream 6 KB, players 6 KB.
+
 ## First boot-to-music log (2026-12-22, default firmware, three players): the players drop together
 
 * Both players (the phone and the speaker) log `connection ended (the player closed the connection)` **at the same second**, five times in 100 s (30, 49, 64, 79, 97 s), and are ready again 3 to 4 s later;

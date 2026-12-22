@@ -84,9 +84,9 @@ void* operator new[](size_t n) { return checkedNew(n); }
 void* operator new(size_t n, const std::nothrow_t&) noexcept { return malloc(n ? n : 1); }
 void* operator new[](size_t n, const std::nothrow_t&) noexcept { return malloc(n ? n : 1); }
 
-// Arduino lets malloc() put only blocks of more than 4096 bytes in the PSRAM. A global limit of 1024 (MR_BULK_LIMIT=1024) freed 40 KB of the internal memory but the owner's board was
-// less stable with it than with 4096 (the second firmware of the CI, yb-esp32-s3-dac-bulk1024, has it), so the default is 4096 and the big buffers that are known (the buffers of
-// the stream to a player, PlayerFeed::kBulkBytes) are made a little bigger than 4096 bytes instead.
+// Arduino lets malloc() put only blocks of more than 4096 bytes in the PSRAM. A global limit of 1024 (MR_BULK_LIMIT=1024) freed 40 KB of the internal memory but made the board slower
+// at everything (the MP3 decoder ran at 0.6 times real time instead of 4 times, the web page hung, the task watchdog reset it: very likely the packets of the Wi-Fi and TCP, 1.5 KB each,
+// went to the PSRAM too), so the default stays 4096 and the big buffers that are known (the buffers of the stream to a player, PlayerFeed::kBulkBytes) are made a little bigger than 4096.
 extern "C" void heap_caps_malloc_extmem_enable(size_t limit);
 #ifndef MR_BULK_LIMIT
 #define MR_BULK_LIMIT 4096

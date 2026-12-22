@@ -55,8 +55,8 @@ PlayerLink::PlayerLink(const std::string& id) : id_(id) {
     viz_.setLock(&vizLock_);
 }
 
-// 12 KB: 7 KB were used at most on the board (the log line says how much is never used)
-void PlayerLink::begin() { xTaskCreate(trampoline, "link", 12288, this, 4, nullptr); }
+// 10 KB: 7 KB were used at most on the board (the log line says how much is never used; 12 KB left 5 KB unused)
+void PlayerLink::begin() { xTaskCreate(trampoline, "link", 10240, this, 4, nullptr); }
 
 void PlayerLink::setAddress(const IPAddress& ip, uint16_t port, const std::string& path, const std::string& announcedName) {
     kit::Guard g(mutex_);

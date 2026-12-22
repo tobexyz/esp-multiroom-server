@@ -153,7 +153,7 @@ void acceptTask(void*) {
             continue;
         }
         WiFiClient* copy = new WiFiClient(client);
-        if (xTaskCreate(connection, "controller", 16384, copy, 3, nullptr) != pdPASS) {
+        if (xTaskCreate(connection, "controller", 12288, copy, 3, nullptr) != pdPASS) {
             delete copy;
             client.stop();
         }
