@@ -85,6 +85,15 @@ Nothing of the latest work (FLAC, the visualizer role, the takeover rules) has r
 `cmake -S . -B build && cmake --build build && ctest --test-dir build`: the pure parts (input, resampler, engine, feed, the whole chain from the ring to a client session, settings, metadata, backoff,
 UPnP, pairing book). The code that needs the Arduino core is built by CI only.
 
+
+Fuzz tests (`test/test_fuzz.cpp`: the HTTP, ICY, WAV, MP3, FLAC, playlist, SOAP, SSDP and DIDL parsers, the settings patches and the group commands) run with the normal tests on seeded rounds. For a long run with the sanitizers:
+
+```
+cmake -S . -B build-san -DCMAKE_BUILD_TYPE=RelWithDebInfo -DSANITIZE=ON && cmake --build build-san --target unit_tests
+FUZZ_ROUNDS=50 ./build-san/unit_tests fuzz_
+```
+
+A failure prints its seed; the CI job "Tests with sanitizers and fuzzing" runs the suite in that build.
 ## Build
 
 The MP3 decoder is a git submodule: `git clone --recurse-submodules https://github.com/tobexyz/esp-multiroom-server` (or `git submodule update --init` in an existing clone).
