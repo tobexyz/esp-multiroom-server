@@ -48,9 +48,17 @@ Start with the server alone, then the speaker, then the visualizer: a problem is
 
 * The log line is now `input: reconnecting; heap 120K blk 45K; <reason>` (the numbers first: the old line was cut before them) and every player link logs `heap ... blk ... stk ...` when it is
   ready and when its connection ends. Write down `blk` (the largest free block of the internal heap) with 0, 1, 3 and all players ticked: an https connection needs about 40 to 50 KB and
-  the players take theirs (a task with a 16 KB stack and a socket each; the links are never freed). If `blk` falls with every player and the https station then fails, that is the cause.
+  the players take theirs (a task with a 12 KB stack and a socket each; the links are never freed). If `blk` falls with every player and the https station then fails, that is the cause.
 * Compare with an **http** station (no TLS): it should play with all players ticked. Untick all players and start the https station: if that plays, it is the memory, not the station.
-* `stk` is the stack of the link task that was never used: if it is above 8K the 16 KB stack can be made smaller, which gives each player back that much.
+* `stk` is the stack of the link task that was never used: the link stack is 12 KB since the first measurement (7 KB were used); if it stays above 6K it can go lower.
+
+## Internal memory (first measurement, 2026-12-22, three players, firmware before this change)
+
+* Free internal memory: 79 KB right after the start, 83 KB when the players were ready, **42 KB when the stream started, 17 KB (largest block 5 KB) when a third player was ready: the web page and the audio then hung.** The buffers of
+  the stream are 3840 bytes each (a chunk of 20 ms), just below the 4096 bytes from which Arduino puts a block in the PSRAM, so they sat in the internal memory (about 23 KB for each FLAC player).
+* Now `heap_caps_malloc_extmem_enable(1024)` at the start of `setup()` (`MR_BULK_LIMIT` in `platformio.ini`) puts blocks above 1 KB in the PSRAM. **Check:** the Status tab shows *Free memory* and *largest block*;
+  write them down at the start, with the stream running and with three players ready. They should stay above about 60 KB and 30 KB. Also listen for a change in sound (PSRAM is slower; the FLAC encoder
+  and the chunks are the parts that moved): `late` and `underruns` must not grow. If something is wrong with the new limit, `-DMR_BULK_LIMIT=4096` in `platformio.ini` is the old behaviour.
 
 ## AAC internet radio (new, not tried on a board)
 

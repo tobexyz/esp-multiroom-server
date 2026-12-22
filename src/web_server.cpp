@@ -1,5 +1,6 @@
 #include "web_server.h"
 
+#include <esp_heap_caps.h>
 #include <esp_system.h>
 
 #include "clients.h"
@@ -36,6 +37,7 @@ void handleStatus() {
     j.set("name", sp::Json::string(s.deviceName));
     j.set("uptime", sp::Json::integer(millis() / 1000));
     j.set("heap", sp::Json::integer(ESP.getFreeHeap()));
+    j.set("heapBlock", sp::Json::integer((int64_t)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL)));
     j.set("psram", sp::Json::integer(ESP.getFreePsram()));
     sp::Json w = sp::Json::object();
     w.set("ssid", sp::Json::string(wifi_manager::ssid().c_str()));
