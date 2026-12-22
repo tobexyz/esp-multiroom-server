@@ -110,6 +110,28 @@ bool Settings::apply(const sp::Json& patch, std::string* error) {
         if (!v->isBool()) return fail("flac must be true or false");
         next.flac = v->asBool();
     }
+    if ((v = patch.get("stations")) != nullptr) {
+        if (!v->isArray() || v->size() > kMaxStations) return fail("stations must be a list of at most 20 stations");
+        std::vector<Station> list;
+        for (size_t i = 0; i < v->size(); i++) {
+            const sp::Json& item = v->at(i);
+            const sp::Json* name = item.isObject() ? item.get("name") : nullptr;
+            const sp::Json* url = item.isObject() ? item.get("url") : nullptr;
+            if (name == nullptr || !name->isString() || name->asString().empty() || name->asString().size() > 48) return fail("the name of a station must have 1 to 48 characters");
+            for (char c : name->asString()) {
+                if ((unsigned char)c < 0x20 || c == 0x7F) return fail("the name of a station may not have control characters");
+            }
+            if (url == nullptr || !url->isString() || url->asString().empty() || url->asString().size() > 300) return fail("the address of a station must have 1 to 300 characters");
+            Url parsed;
+            std::string why;
+            if (!parsed.parse(url->asString(), &why)) return fail(("the address of a station is not an http:// or https:// address: " + why).c_str());
+            for (const Station& other : list) {
+                if (other.url == url->asString()) return fail("a station is there twice (the same address)");
+            }
+            list.push_back(Station{name->asString(), url->asString()});
+        }
+        next.stations = list;
+    }
     if ((v = patch.get("autoplay")) != nullptr) {
         if (!v->isBool()) return fail("autoplay must be true or false");
         next.autoplay = v->asBool();
@@ -149,7 +171,7 @@ bool Settings::apply(const sp::Json& patch, std::string* error) {
     return true;
 }
 
-sp::Json Settings::toJson(bool secrets) const {
+sp::Json Settings::toJson(bool secrets, bool withStations) const {
     sp::Json j = sp::Json::object();
     j.set("deviceName", sp::Json::string(deviceName));
     if (secrets) j.set("webPassword", sp::Json::string(webPassword));
@@ -178,6 +200,16 @@ sp::Json Settings::toJson(bool secrets) const {
     j.set("bufferMs", sp::Json::integer(bufferMs));
     j.set("flac", sp::Json::boolean(flac));
     j.set("autoplay", sp::Json::boolean(autoplay));
+    if (withStations) {
+        sp::Json list = sp::Json::array();
+        for (const Station& st : stations) {
+            sp::Json e = sp::Json::object();
+            e.set("name", sp::Json::string(st.name));
+            e.set("url", sp::Json::string(st.url));
+            list.push(e);
+        }
+        j.set("stations", list);
+    }
     j.set("localOutput", sp::Json::boolean(localOutput));
     j.set("output", sp::Json::string(output));
     j.set("volume", sp::Json::integer(volume));

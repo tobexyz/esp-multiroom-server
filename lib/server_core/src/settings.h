@@ -18,6 +18,14 @@ struct ManualPlayer {
     std::string name;  // a name for it until it has told its own; may be empty
 };
 
+/// A station of internet radio that the operator saved: a name and the address of its stream.
+struct Station {
+    std::string name;  // 1 to 48 characters
+    std::string url;   // an http:// or https:// address of at most 300 characters (what the input takes)
+};
+
+constexpr size_t kMaxStations = 20;
+
 struct Settings {
     // the device
     std::string deviceName = "ESP Multiroom Server";
@@ -35,6 +43,9 @@ struct Settings {
     int bufferMs = kBufferDefaultMs;  // 200 to 3000: the buffer at the players (see buffer_plan.h); applies after a restart
     bool flac = true;  // a player that takes FLAC gets FLAC (about half of the bytes of PCM for music); off: PCM for all. Applies from the next start of a stream
     bool autoplay = false;  // play the address again after a restart of the device (off: the device waits for a command)
+    // the stations of internet radio that the operator saved (at most 20); the page plays one by setting the address and starting the input. They have their own keys in the flash
+    // (the one string of the settings holds 4000 bytes at most), see state.cpp: {@code toJson(true, false)} is the form for that string
+    std::vector<Station> stations;
 
     // the players of the group: the names they announce with mDNS (at most 8)
     std::vector<std::string> players;
@@ -54,7 +65,8 @@ struct Settings {
     bool apply(const sp::Json& patch, std::string* error);
 
     /// @param secrets whether the web password is included (the stored form: yes; the form for the web UI: no, only whether there is one)
-    sp::Json toJson(bool secrets) const;
+    /// @param withStations false: the stored form of the one string of the settings, whose stations are kept under keys of their own
+    sp::Json toJson(bool secrets, bool withStations = true) const;
 
     static bool validOutput(const std::string& output);
 };

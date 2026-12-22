@@ -20,6 +20,8 @@ Start with the server alone, then the speaker, then the visualizer: a problem is
   `input: reconnecting (...); internal heap free N KB, largest block M KB` names both when the radio has to reconnect.
 * Play a radio stream (the address of the owner, `autoplay` or DLNA/YAACC). Expect `stream start 48000 Hz ...` after about two seconds (250 ms of prefill and the buffer of 1.5 s).
 
+* Stations (Stream tab): save the address of the radio under a name, reload the page, restart the device: the station is still there. *Play* on it starts the stream; the station that plays is marked with a triangle.
+
 ## 2. The speaker (FLAC and takeover)
 
 * The player list says `streaming FLAC, N chunks` for the speaker. On the **speaker's page**: the rate of data (`rx ... KB`), `queued ... ms`, `underruns`, `late frames`, `FLAC chunks that did not decode` (must stay 0).

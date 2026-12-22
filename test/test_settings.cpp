@@ -270,3 +270,102 @@ TEST(settings_flac_is_on_by_default_and_a_switch_of_its_own) {
     CHECK(back.apply(s.toJson(true), &err));
     CHECK(!back.flac);
 }
+
+// ---- stored stations of internet radio
+
+namespace {
+sp::Json patchOf(const char* text) {
+    sp::Json j;
+    CHECK(sp::Json::parse(text, strlen(text), j));
+    return j;
+}
+std::string stationsPatch(int count, int nameLen = 10, int urlLen = 0) {
+    std::string s = "{\"stations\":[";
+    for (int i = 0; i < count; i++) {
+        std::string url = "http://radio" + std::to_string(i) + ".example.com/stream";
+        if (urlLen > 0) url = "http://h.example.com/" + std::string((size_t)urlLen - 21, 'x');
+        s += std::string(i ? "," : "") + "{\"name\":\"" + std::string((size_t)nameLen, 'n') + "\",\"url\":\"" + url + "\"}";
+    }
+    return s + "]}";
+}
+}  // namespace
+
+TEST(stations_there_are_none_by_default_and_a_list_is_taken_with_its_order) {
+    mr::Settings s;
+    CHECK(s.stations.empty());
+    std::string err;
+    CHECK(s.apply(patchOf("{\"stations\":[{\"name\":\"NDR 2\",\"url\":\"http://icecast.ndr.de/ndr/ndr2/hamburg/mp3/128/stream.mp3\"},"
+                          "{\"name\":\"Jazz\",\"url\":\"https://jazz.example.com:8443/live.mp3\"}]}"),
+                  &err));
+    CHECK_EQ(s.stations.size(), (size_t)2);
+    CHECK_STR(s.stations[0].name, "NDR 2");
+    CHECK_STR(s.stations[1].url, "https://jazz.example.com:8443/live.mp3");
+    CHECK(s.apply(patchOf("{\"volume\":10}"), &err));  // a patch that does not name them leaves them
+    CHECK_EQ(s.stations.size(), (size_t)2);
+    CHECK(s.apply(patchOf("{\"stations\":[]}"), &err));  // an empty list clears them
+    CHECK(s.stations.empty());
+}
+
+TEST(stations_the_web_form_carries_them_and_the_stored_form_leaves_them_out_for_their_own_keys) {
+    mr::Settings s;
+    std::string err;
+    CHECK(s.apply(patchOf(stationsPatch(3).c_str()), &err));
+    CHECK_EQ(s.toJson(false).get("stations")->size(), (size_t)3);
+    CHECK_EQ(s.toJson(true).get("stations")->size(), (size_t)3);
+    CHECK(s.toJson(true, false).get("stations") == nullptr);  // what goes into the one string of the settings in the flash
+    mr::Settings back;
+    CHECK(back.apply(s.toJson(true), &err));
+    CHECK(back.toJson(true).dump() == s.toJson(true).dump());
+}
+
+TEST(stations_at_most_20_each_with_a_name_of_1_to_48_characters_and_an_address_of_at_most_300) {
+    mr::Settings s;
+    std::string err;
+    CHECK(s.apply(patchOf(stationsPatch(20).c_str()), &err));
+    CHECK(!s.apply(patchOf(stationsPatch(21).c_str()), &err));
+    CHECK(!err.empty());
+    CHECK_EQ(s.stations.size(), (size_t)20);  // the failed patch changed nothing
+    CHECK(s.apply(patchOf(stationsPatch(1, 48).c_str()), &err));
+    CHECK(!s.apply(patchOf(stationsPatch(1, 49).c_str()), &err));
+    CHECK(!s.apply(patchOf(stationsPatch(1, 0).c_str()), &err));
+    CHECK(s.apply(patchOf(stationsPatch(1, 10, 300).c_str()), &err));
+    CHECK(!s.apply(patchOf(stationsPatch(1, 10, 301).c_str()), &err));
+}
+
+TEST(stations_an_address_must_be_http_or_https_with_a_host_and_may_not_be_there_twice) {
+    const char* bad[] = {
+        "{\"stations\":[{\"name\":\"a\",\"url\":\"ftp://x.example.com/s\"}]}",
+        "{\"stations\":[{\"name\":\"a\",\"url\":\"x.example.com/s\"}]}",
+        "{\"stations\":[{\"name\":\"a\",\"url\":\"http:///s\"}]}",
+        "{\"stations\":[{\"name\":\"a\",\"url\":\"\"}]}",
+        "{\"stations\":[{\"name\":\"a\"}]}",
+        "{\"stations\":[{\"url\":\"http://x.example.com/s\"}]}",
+        "{\"stations\":[{\"name\":1,\"url\":\"http://x.example.com/s\"}]}",
+        "{\"stations\":[{\"name\":\"a\",\"url\":5}]}",
+        "{\"stations\":[5]}",
+        "{\"stations\":{}}",
+        "{\"stations\":\"x\"}",
+        "{\"stations\":[{\"name\":\"a\",\"url\":\"http://x.example.com/s\"},{\"name\":\"b\",\"url\":\"http://x.example.com/s\"}]}",
+        "{\"stations\":[{\"name\":\"a\\nb\",\"url\":\"http://x.example.com/s\"}]}",
+    };
+    for (const char* b : bad) {
+        mr::Settings s;
+        std::string err;
+        if (s.apply(patchOf(b), &err)) printf("  accepted: %s\n", b);
+        CHECK(!s.apply(patchOf(b), &err));
+        CHECK(s.stations.empty());
+        CHECK(!err.empty());
+    }
+    mr::Settings s;
+    std::string err;
+    // the same name twice is fine (two streams of one station); markup in a name is stored as it is (the page shows it as text)
+    CHECK(s.apply(patchOf("{\"stations\":[{\"name\":\"<b>x</b>\",\"url\":\"http://a.example.com/1\"},{\"name\":\"<b>x</b>\",\"url\":\"http://a.example.com/2\"}]}"), &err));
+}
+
+TEST(stations_a_bad_station_changes_nothing_else_in_the_same_patch) {
+    mr::Settings s;
+    std::string err;
+    CHECK(!s.apply(patchOf("{\"volume\":77,\"stations\":[{\"name\":\"a\",\"url\":\"nope\"}]}"), &err));
+    CHECK_EQ(s.volume, 40);
+    CHECK(s.stations.empty());
+}

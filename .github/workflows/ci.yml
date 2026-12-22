@@ -18,6 +18,8 @@ jobs:
           cmake --build build -j4
       - name: Test
         run: ctest --test-dir build --output-on-failure
+      - name: Stations in the script of the web page (no browser, a stub of the document)
+        run: node tools/page_smoke.js
 
   sanitizers:
     name: Tests with sanitizers and fuzzing

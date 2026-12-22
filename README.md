@@ -22,6 +22,9 @@ web server, store, audio output: nothing of Sendspin) and [esp-sendspin-device](
   players (those that are connected are the group, the others are pending, with the reason if they failed) and may add a player by its address or let one go. The server runs one group of at most 8
   players, so it offers `add_player` and `remove_player` only. An added player is stored like a ticked one (with its address) and is dialled the same way. A name is resolved with the DNS of your
   network.
+* **Stations** (*Stream* tab): radio stations that you use, up to 20, each a name and an http:// or https:// address of a stream (a playlist address works as well). *Play* sets the address and starts it;
+  *Save the address above as a station* adds the address of the Input card under the name that you type (an address that is saved already is renamed). The stations are in the flash under keys of their
+  own (a name of up to 48 characters, an address of up to 300), a factory reset erases them.
 * **Buffer at the players** (*Stream* tab, 200 to 3000 ms, default 1500, applies after a restart): the audio goes out that long before it plays and the first sound begins that long after the
   start. A stall of the Wi-Fi that is shorter than the buffer is not heard; a longer buffer helps a speaker that stutters (its Status tab shows *underruns*), at the price of a later start.
   Uncompressed 44.1 kHz stereo is 1.4 Mbit/s on the air for each player.

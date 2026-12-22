@@ -20,7 +20,9 @@
 namespace {
 
 // What the server tells esp-device-kit: its names, its settings and the parts of Wi-Fi that are its own.
-const char* const kResetKeys[] = {"settings", "srvrec", "srvappr", "srvpin", nullptr};  // the settings and the pairings of the clients
+// the settings, the pairings of the clients and the stations of internet radio (their number and one key each, see state.cpp)
+const char* const kResetKeys[] = {"settings", "srvrec", "srvappr", "srvpin", "stn", "st0", "st1", "st2", "st3", "st4", "st5", "st6", "st7", "st8", "st9",
+                                  "st10", "st11", "st12", "st13", "st14", "st15", "st16", "st17", "st18", "st19", nullptr};
 
 void configureKit() {
     kit::Config config;
