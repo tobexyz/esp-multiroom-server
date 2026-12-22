@@ -44,6 +44,14 @@ Start with the server alone, then the speaker, then the visualizer: a problem is
 * `heap` and `psram` of the server before and during play.
 * The CPU load is not shown anywhere yet. A symptom of too much load on the server: `late` grows on all players at once, or the log says `stream: the audio came too late`. Switch off, one at a time: FLAC, the visualizer (untick it), the local output.
 
+## No sound after switching to an https station (seen on the owner's board)
+
+* The log line is now `input: reconnecting; heap 120K blk 45K; <reason>` (the numbers first: the old line was cut before them) and every player link logs `heap ... blk ... stk ...` when it is
+  ready and when its connection ends. Write down `blk` (the largest free block of the internal heap) with 0, 1, 3 and all players ticked: an https connection needs about 40 to 50 KB and
+  the players take theirs (a task with a 16 KB stack and a socket each; the links are never freed). If `blk` falls with every player and the https station then fails, that is the cause.
+* Compare with an **http** station (no TLS): it should play with all players ticked. Untick all players and start the https station: if that plays, it is the memory, not the station.
+* `stk` is the stack of the link task that was never used: if it is above 8K the 16 KB stack can be made smaller, which gives each player back that much.
+
 ## AAC internet radio (new, not tried on a board)
 
 * Play an AAC stream (for example a station that the search finds as *AAC* with the filter on) and a HE-AAC one (*AAC+*). Expect the log line `input: 48000 Hz, 2 channels, 16 bit; stack never used N KB`.

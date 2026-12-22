@@ -31,6 +31,15 @@ struct Listener : clients::Listener {
     void onClosed(const std::string& reason) override { closed = reason; }
 };
 
+/// "heap 120K blk 45K stk 9K": the free internal heap, its largest block, and the stack of this task that was never used (the log lines are cut at about 110 characters, so this
+/// is short). It shows whether the players (each has a task with a 16 KB stack) take the memory that an https connection to the radio needs.
+std::string memoryNote() {
+    char text[48];
+    snprintf(text, sizeof(text), "heap %uK blk %uK stk %uK", (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
+             (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024), (unsigned)(uxTaskGetStackHighWaterMark(nullptr) / 1024));
+    return text;
+}
+
 }  // namespace
 
 PlayerLink::PlayerLink(const std::string& id) : id_(id) {
@@ -232,7 +241,7 @@ bool PlayerLink::serve(WiFiClient& client) {
                 noWebSocketLogged_ = false;
                 kit::Guard g(mutex_);
                 status_.name = session.client().name.empty() ? announcedName_ : session.client().name;
-                event_log::add("%s: ready (%s)", id_.c_str(), session.client().productName.c_str());
+                event_log::add("%s: ready (%s); %s", id_.c_str(), session.client().productName.c_str(), memoryNote().c_str());
             }
             if (session.client().hasPlayer) {
                 feed_->setFlac(state::flacEnabled());
@@ -286,7 +295,7 @@ bool PlayerLink::serve(WiFiClient& client) {
         viz_.reset();
     }
     session.onDisconnected();
-    event_log::add("%s: connection ended (%s)", id_.c_str(), why.c_str());
+    event_log::add("%s: connection ended (%s); %s", id_.c_str(), why.c_str(), memoryNote().c_str());
     feed_->connectionEnded();
     kit::Guard g(mutex_);
     status_.connected = false;

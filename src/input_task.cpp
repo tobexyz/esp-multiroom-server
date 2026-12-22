@@ -34,8 +34,9 @@ void publish(const char* state, const std::string& error = std::string()) {
     gStatus.wanted = gWanted;
     if (again) {
         // an https connection needs a large block of the internal memory: the numbers show whether it was there
-        event_log::add("input: reconnecting (%s); internal heap free %u KB, largest block %u KB", error.c_str(), (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
-                       (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024));
+        // first the numbers, then the reason: the log lines are cut at about 110 characters and the reason of an https error is long
+        event_log::add("input: reconnecting; heap %uK blk %uK; %s", (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
+                       (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024), error.c_str());
     }
 }
 
