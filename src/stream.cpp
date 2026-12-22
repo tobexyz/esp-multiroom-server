@@ -53,12 +53,25 @@ const size_t kRingBytesNoPsram = 64 * 1024;      // 0.4 s, in the heap
 void task(void*) {
     uint32_t seenStalls = 0;
     uint32_t lowestFree = 0xFFFFFFFF;
+    uint64_t busyUs = 0, longestUs = 0, windowStart = esp_timer_get_time();
     for (;;) {
         uint32_t stalls;
         {
             kit::Guard g(gMutex);
-            gEngine->tick(esp_timer_get_time());
+            uint64_t t0 = esp_timer_get_time();
+            gEngine->tick(t0);
+            uint64_t took = (uint64_t)(esp_timer_get_time() - t0);
+            busyUs += took;
+            if (took > longestUs) longestUs = took;
             stalls = gEngine->stalls();
+        }
+        // the work of this task (the analysis of the visualizer, the FLAC encoders, the copies to the players) in the last 10 s, logged when it is large
+        uint64_t now = esp_timer_get_time();
+        if (now - windowStart >= 10000000) {
+            unsigned share = (unsigned)(busyUs * 100 / (now - windowStart));
+            if (share >= 30 || longestUs > 100000) event_log::add("stream task: busy %u%% of the time, longest step %u ms", share, (unsigned)(longestUs / 1000));
+            busyUs = longestUs = 0;
+            windowStart = now;
         }
         if (stalls != seenStalls) {  // the source did not deliver in time: the players are cleared and the stream starts again
             seenStalls = stalls;

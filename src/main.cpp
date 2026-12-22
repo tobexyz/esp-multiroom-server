@@ -2,6 +2,7 @@
 #include <Arduino.h>
 #include <ESPmDNS.h>
 #include <WiFi.h>
+#include <esp_timer.h>
 
 #include "audio_out.h"
 #include "controller_server.h"
@@ -118,6 +119,16 @@ void setup() {
 }
 
 void loop() {
+    // the task that serves the web page has the lowest priority of the busy ones: when the others take all of the core, it waits. The longest wait is logged (every 10 s, only when it is long).
+    static uint64_t lastRun = 0, windowStart = 0, longest = 0;
+    uint64_t now = esp_timer_get_time();
+    if (lastRun != 0 && now - lastRun > longest) longest = now - lastRun;
+    lastRun = now;
+    if (now - windowStart >= 10000000) {
+        if (longest > 300000) event_log::add("web loop: waited up to %u ms for the CPU in 10 s", (unsigned)(longest / 1000));
+        windowStart = now;
+        longest = 0;
+    }
     wifi_manager::loop();
     web_server::loop();
     audio_out::loop();  // a change of the volume, the mute or the output (web page, controller, group volume) reaches the DAC here
