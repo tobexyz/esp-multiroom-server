@@ -369,3 +369,17 @@ TEST(stations_a_bad_station_changes_nothing_else_in_the_same_patch) {
     CHECK_EQ(s.volume, 40);
     CHECK(s.stations.empty());
 }
+
+TEST(stations_the_name_counts_characters_not_bytes) {
+    mr::Settings s;
+    std::string err;
+    auto name = [](const std::string& unit, int n) {
+        std::string t;
+        for (int i = 0; i < n; i++) t += unit;
+        return "{\"stations\":[{\"name\":\"" + t + "\",\"url\":\"http://a.example.com/s\"}]}";
+    };
+    CHECK(s.apply(patchOf(name("\xC3\xA4", 48).c_str()), &err));            // 48 times "ä": 96 bytes
+    CHECK(!s.apply(patchOf(name("\xC3\xA4", 49).c_str()), &err));
+    CHECK(s.apply(patchOf(name("\xF0\x9F\x8E\xB5", 48).c_str()), &err));    // 48 times a note: 192 bytes
+    CHECK(!s.apply(patchOf(name("\xF0\x9F\x8E\xB5", 49).c_str()), &err));
+}

@@ -4,6 +4,15 @@
 
 namespace mr {
 
+namespace {
+/// The characters of UTF-8 text (the bytes that do not continue one).
+size_t characters(const std::string& text) {
+    size_t n = 0;
+    for (unsigned char c : text) n += (c & 0xC0) != 0x80;
+    return n;
+}
+}  // namespace
+
 bool Settings::validOutput(const std::string& o) { return o == "speaker" || o == "headphone" || o == "line"; }
 
 bool Settings::apply(const sp::Json& patch, std::string* error) {
@@ -117,7 +126,7 @@ bool Settings::apply(const sp::Json& patch, std::string* error) {
             const sp::Json& item = v->at(i);
             const sp::Json* name = item.isObject() ? item.get("name") : nullptr;
             const sp::Json* url = item.isObject() ? item.get("url") : nullptr;
-            if (name == nullptr || !name->isString() || name->asString().empty() || name->asString().size() > 48) return fail("the name of a station must have 1 to 48 characters");
+            if (name == nullptr || !name->isString() || name->asString().empty() || characters(name->asString()) > 48 || name->asString().size() > 192) return fail("the name of a station must have 1 to 48 characters");
             for (char c : name->asString()) {
                 if ((unsigned char)c < 0x20 || c == 0x7F) return fail("the name of a station may not have control characters");
             }

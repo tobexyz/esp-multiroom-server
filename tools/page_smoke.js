@@ -23,7 +23,20 @@ const els = {};
 const doc = { getElementById: id => els[id] || (els[id] = el(id)), createElement: t => el(t), querySelectorAll: () => [], body: el('body'), addEventListener() {} };
 const calls = [];
 const settings = { inputUrl: '', stations: [] };
+const directory = { servers: [{ ip: '1.1.1.1', name: 'de1.api.radio-browser.info' }, { ip: '2.2.2.2', name: 'nl1.api.radio-browser.info' }], failing: new Set(), searches: [], serverFetches: 0, results: [] };
 const fetchStub = async (url, opt) => {
+  if (/^https:\/\/[a-z0-9.-]*radio-browser\.info\//.test(url)) {
+    const host = /^https:\/\/([^/]+)/.exec(url)[1];
+    if (/\/json\/servers$/.test(url)) {
+      directory.serverFetches++;
+      if (directory.failing.has('servers')) throw new Error('offline');
+      return { ok: true, status: 200, json: async () => directory.servers };
+    }
+    directory.searches.push(url);
+    if (directory.failing.has(host)) throw new Error('unreachable');
+    if (directory.failing.has('500:' + host)) return { ok: false, status: 500, json: async () => ({}) };
+    return { ok: true, status: 200, json: async () => directory.results };
+  }
   const body = opt && opt.body ? JSON.parse(opt.body) : null;
   calls.push([url, body]);
   if (url === '/api/settings' && body) {
@@ -36,7 +49,7 @@ const fetchStub = async (url, opt) => {
   }
   return { ok: true, status: 200, json: async () => ({ ok: true }) };
 };
-const ctx = { document: doc, fetch: fetchStub, setInterval() {}, setTimeout() {}, location: { hash: '', reload() {} }, console, confirm() { return true; } };
+const ctx = { document: doc, fetch: fetchStub, setInterval() {}, setTimeout() { return 1; }, clearTimeout() {}, AbortController, location: { hash: '', reload() {} }, console, confirm() { return true; } };
 ctx.window = ctx;
 vm.createContext(ctx);
 vm.runInContext(prelude + m[1], ctx);
@@ -72,5 +85,84 @@ const setS = o => vm.runInContext('S=' + JSON.stringify(o), ctx);
   setS({ stations: settings.stations });
   await ctx.removeStation(0);
   assert.deepStrictEqual(settings.stations.map(s => s.name), ['C2']);
+
+  // ---- the directory (radio-browser.info), asked from the browser
+  directory.results = [
+    { name: '  NDR 2 Hamburg  ', url: 'http://ndr.example/pls.m3u', url_resolved: 'http://icecast.ndr.de/ndr2/mp3', codec: 'MP3', bitrate: 128, countrycode: 'DE' },
+    { name: 'NDR 2 again', url: 'http://x/1', url_resolved: 'http://icecast.ndr.de/ndr2/mp3', codec: 'MP3', bitrate: 64, countrycode: 'DE' },  // the same address
+    { name: 'No url', url: '', url_resolved: '', codec: 'MP3', bitrate: 128, countrycode: 'DE' },
+    { name: 'Not http', url: 'rtmp://x/y', url_resolved: 'rtmp://x/y', codec: 'MP3', bitrate: 1, countrycode: 'DE' },
+    { name: 'Too long', url: 'http://h.example/' + 'x'.repeat(300), url_resolved: 'http://h.example/' + 'x'.repeat(300), codec: 'MP3', bitrate: 1, countrycode: 'DE' },
+    { name: '', url: 'http://noname/1', url_resolved: 'http://noname/1', codec: 'MP3', bitrate: 1, countrycode: 'DE' },
+    { name: '<i>Jazz</i> ' + 'j'.repeat(60), url: 'https://jazz.example:8443/live', url_resolved: '', codec: 'MP3', bitrate: 0, countrycode: '' },
+  ];
+  E('rbq').value = ''; E('rbmp3').checked = true;
+  directory.searches.length = 0;
+  await E('rbgo').onclick();
+  assert.strictEqual(directory.searches.length, 0, 'nothing is asked for an empty search');
+  assert(E('rbmsg').textContent.length > 0);
+
+  E('rbq').value = 'ndr 2';
+  await E('rbgo').onclick();
+  const q = directory.searches[0];
+  assert(/\/json\/stations\/search\?/.test(q), q);
+  assert(q.includes('name=ndr%202'), 'the text is encoded: ' + q);
+  assert(q.includes('hidebroken=true') && /limit=\d+/.test(q) && q.includes('codec=MP3'), q);
+  assert(/^https:\/\/(de1|nl1)\.api\.radio-browser\.info\//.test(q), 'a server of the list: ' + q);
+  const R = E('rbl');
+  assert.strictEqual(R.children.length, 2, 'the same address once; no address, a wrong scheme, a too long address and no name are left out');
+  const first = R.children[0].children[0];
+  assert(first.textContent.includes('NDR 2 Hamburg') && first.textContent.includes('128') && first.textContent.includes('DE'), 'name, rate and country: ' + first.textContent);
+  assert(R.children[1].children[0].textContent.includes('<i>Jazz</i>'), 'markup stays text');
+  E('rbmp3').checked = false;
+  await E('rbgo').onclick();
+  assert(!directory.searches[directory.searches.length - 1].includes('codec='), 'MP3 only off: no codec filter');
+  assert.strictEqual(directory.serverFetches, 1, 'the list of servers is asked for once');
+
+  // a server that fails is skipped, all failing says so
+  directory.searches.length = 0;
+  directory.failing = new Set(['de1.api.radio-browser.info', '500:nl1.api.radio-browser.info']);
+  await E('rbgo').onclick();
+  assert(directory.searches.length >= 2, 'the next server is tried');
+  assert.strictEqual(E('rbl').children.length, 0, 'no results are shown for a failed search');
+  assert(/cannot|could not|reach/i.test(E('rbmsg').textContent), E('rbmsg').textContent);
+  directory.failing = new Set();
+
+  // Save and Play of a result
+  E('rbq').value = 'ndr';
+  await E('rbgo').onclick();
+  setS({ stations: [], inputUrl: '' });
+  settings.stations = [];
+  await E('rbl').children[0].children[1].onclick();  // Play
+  assert(calls.some(c => c[0] === '/api/play'), 'Play starts the stream');
+  assert.strictEqual(settings.inputUrl, 'http://icecast.ndr.de/ndr2/mp3', 'the resolved address is used');
+  await E('rbl').children[0].children[2].onclick();  // Save
+  assert.deepStrictEqual(settings.stations.map(s => s.name), ['NDR 2 Hamburg'], 'the name is trimmed');
+  await E('rbl').children[1].children[2].onclick();
+  assert(settings.stations[1].name.length <= 48, 'a long name is cut to 48');
+  assert.strictEqual(settings.stations[1].url, 'https://jazz.example:8443/live', 'the address when there is no resolved one');
+
+  // twenty are saved: a new one is refused with the reason, without a request
+  setS({ stations: Array.from({ length: 20 }, (_, i) => ({ name: 'S' + i, url: 'http://s/' + i })), inputUrl: '' });
+  calls.length = 0;
+  await ctx.saveStation({ name: 'One more', url: 'http://s/new' });
+  assert(/remove/i.test(E('stmsg').textContent) && calls.length === 0, 'twenty stations: ' + E('stmsg').textContent);
+  // no list of servers (the first request fails): the known ones are tried
+  vm.runInContext('rbList=null', ctx);
+  directory.failing = new Set(['servers']);
+  directory.searches.length = 0;
+  E('rbq').value = 'jazz';
+  await E('rbgo').onclick();
+  assert(directory.searches.length > 0 && /^https:\/\/(de1|nl1|at1)\.api\.radio-browser\.info\//.test(directory.searches[0]), 'the known servers: ' + directory.searches[0]);
+  assert(E('rbl').children.length > 0);
+  directory.failing = new Set();
+  // a name from the directory that is no host of radio-browser.info is not used
+  vm.runInContext('rbList=null', ctx);
+  directory.servers = [{ name: 'evil.example.com' }, { name: 'x.api.radio-browser.info.evil.com' }, { name: 'ok.api.radio-browser.info' }];
+  directory.searches.length = 0;
+  directory.failing = new Set(['ok.api.radio-browser.info']);  // so that every server that is used shows up in the list of requests
+  await E('rbgo').onclick();
+  assert(directory.searches.length === 1 && directory.searches[0].startsWith('https://ok.api.radio-browser.info/'), String(directory.searches));
+  directory.failing = new Set();
   console.log('page smoke test: ok');
 })().catch(e => { console.error(e); process.exit(1); });

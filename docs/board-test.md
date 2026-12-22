@@ -21,6 +21,7 @@ Start with the server alone, then the speaker, then the visualizer: a problem is
 * Play a radio stream (the address of the owner, `autoplay` or DLNA/YAACC). Expect `stream start 48000 Hz ...` after about two seconds (250 ms of prefill and the buffer of 1.5 s).
 
 * Stations (Stream tab): save the address of the radio under a name, reload the page, restart the device: the station is still there. *Play* on it starts the stream; the station that plays is marked with a triangle.
+* Search stations (Stream tab, a browser with internet): search for a station you know, *Play* one of the results. If the search says it cannot reach the directory, note the text in brackets (the directory may not allow requests from a page on another address; then the search has to move into the device).
 
 ## 2. The speaker (FLAC and takeover)
 
