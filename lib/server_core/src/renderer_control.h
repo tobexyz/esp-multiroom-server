@@ -44,4 +44,7 @@ private:
     Backend& b_;
 };
 
+/// An action that a control point repeats every few seconds and that worked (GetPositionInfo, GetTransportInfo, GetVolume, GetMute, ...): not worth a line of the short log.
+inline bool quietDlnaAction(const std::string& action, bool ok) { return ok && action.size() > 3 && action.compare(0, 3, "Get") == 0; }
+
 }  // namespace mr

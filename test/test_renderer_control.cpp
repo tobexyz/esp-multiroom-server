@@ -197,3 +197,17 @@ TEST(events_a_timeout_header_is_read) {
     CHECK_EQ(mr::parseTimeout("Second-99999"), 1800);  // capped at the default
     CHECK_EQ(mr::parseTimeout("Second-5"), 5);
 }
+
+TEST(renderer_log_skips_the_polls_that_worked_and_keeps_everything_else) {
+    // the control points ask for the position and the volume every few seconds: those lines pushed the useful ones out of the short log
+    CHECK(mr::quietDlnaAction("GetPositionInfo", true));
+    CHECK(mr::quietDlnaAction("GetTransportInfo", true));
+    CHECK(mr::quietDlnaAction("GetVolume", true));
+    CHECK(mr::quietDlnaAction("GetMute", true));
+    CHECK(!mr::quietDlnaAction("GetPositionInfo", false));  // a poll that failed is worth a line
+    CHECK(!mr::quietDlnaAction("Play", true));
+    CHECK(!mr::quietDlnaAction("SetAVTransportURI", true));
+    CHECK(!mr::quietDlnaAction("Stop", true));
+    CHECK(!mr::quietDlnaAction("SetVolume", true));
+    CHECK(!mr::quietDlnaAction("", true));
+}

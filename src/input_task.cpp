@@ -169,9 +169,13 @@ Outcome playOnce(const mr::Url& url, uint32_t generation, std::string& redirectT
     bool pausedHere = false;
     // where the time goes while a stream plays, logged every 5 s: bytes read, the share of the time in the decoder and in waiting for data, how much audio is in the buffer
     uint64_t decodeUs = 0, waitUs = 0, windowStart = esp_timer_get_time(), windowBytes = 0;
+    const uint64_t streamStart = windowStart;
     while (stillWanted(generation)) {
         uint64_t now = esp_timer_get_time();
-        if (now - windowStart >= 5000000 && pipeline.formatKnown()) {
+        // every 5 s in the first minute of a stream and whenever the buffer is low, then every 30 s (the log keeps only the last 40 lines)
+        bool low = pipeline.formatKnown() && (uint64_t)stream::ring().size() * 1000 / ((uint64_t)pipeline.format().sampleRate * 4) < 3000;
+        uint64_t every = (low || now - streamStart < 60000000) ? 5000000 : 30000000;
+        if (now - windowStart >= every && pipeline.formatKnown()) {
             uint64_t span = now - windowStart;
             size_t ringMs = (size_t)((uint64_t)stream::ring().size() * 1000 / ((uint64_t)pipeline.format().sampleRate * 4));
             event_log::add("input %s: %u KB/s in, decoding %u%%, waiting %u%%, buffer %u ms", pipeline.kindName(), (unsigned)(windowBytes * 1000000 / span / 1024),

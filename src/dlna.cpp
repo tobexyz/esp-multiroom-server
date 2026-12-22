@@ -108,7 +108,7 @@ void handleControl(const ServiceInfo& info) {
         r = gControl.call(request.service, request.action, request.args);
         gActions++;
     }
-    event_log::add("dlna: %s%s", request.action.c_str(), r.ok ? "" : (" -> " + std::to_string(r.code)).c_str());
+    if (!mr::quietDlnaAction(request.action, r.ok)) event_log::add("dlna: %s%s", request.action.c_str(), r.ok ? "" : (" -> " + std::to_string(r.code)).c_str());
     if (r.ok) sendXml(200, mr::soapResponse(request.service, request.action, r.out));
     else sendXml(500, mr::soapFault(r.code, r.text));
 }
