@@ -115,6 +115,8 @@ bool PlayerFeed::beginStream(sp::ServerSession& session, const sp::PcmFormat& fo
         int maxBlock = frames < (size_t)sp::FlacEncoder::kMinBlockSize ? sp::FlacEncoder::kMinBlockSize
                        : frames > (size_t)sp::FlacEncoder::kMaxBlockSize ? sp::FlacEncoder::kMaxBlockSize : (int)frames;
         if (!encoder_) encoder_.reset(new sp::FlacEncoder());
+        samples_.reserve(kBulkBytes / 2);
+        frame_.reserve(kBulkBytes);
         if (encoder_->init(format.sampleRate, format.channels, maxBlock) && session.startStream(flac, encoder_->header())) {
             flacStream_ = true;
             Hold g(lock_);

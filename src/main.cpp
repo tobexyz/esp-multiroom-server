@@ -62,12 +62,12 @@ void configureKit() {
 
 }  // namespace
 
-// Arduino lets malloc() put only blocks of more than 4096 bytes in the PSRAM; the buffers of the stream (a chunk of 20 ms is 3840 bytes, the FLAC encoder has three of them for each
-// player, then a copy, the samples and the frame) are just below that and took 25 to 40 KB of the scarce internal memory, which an https connection to the radio and the web
-// server then lacked (the board showed 17 KB free). From this size on, blocks go to the PSRAM (the internal memory is used when that is full). MR_BULK_LIMIT is in platformio.ini.
+// Arduino lets malloc() put only blocks of more than 4096 bytes in the PSRAM. A global limit of 1024 (MR_BULK_LIMIT=1024) freed 40 KB of the internal memory but the owner's board was
+// less stable with it than with 4096 (the second firmware of the CI, yb-esp32-s3-dac-bulk1024, has it), so the default is 4096 and the big buffers that are known (the buffers of
+// the stream to a player, PlayerFeed::kBulkBytes) are made a little bigger than 4096 bytes instead.
 extern "C" void heap_caps_malloc_extmem_enable(size_t limit);
 #ifndef MR_BULK_LIMIT
-#define MR_BULK_LIMIT 1024
+#define MR_BULK_LIMIT 4096
 #endif
 
 void setup() {

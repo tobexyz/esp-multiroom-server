@@ -39,7 +39,11 @@ public:
         std::string codec;      // what the stream to this player is: "flac" or "pcm" (empty: no stream yet)
     };
 
-    PlayerFeed(ChunkQueue& queue, FeedLock& lock) : queue_(queue), lock_(lock) {}
+    PlayerFeed(ChunkQueue& queue, FeedLock& lock) : queue_(queue), lock_(lock) { copy_.reserve(kBulkBytes); }
+
+    /// The buffers of the feed hold a chunk of 20 ms (3840 bytes). The Arduino core keeps a block of up to 4096 bytes in the internal memory, which an https connection to the radio
+    /// and the web server need, and puts a bigger one in the PSRAM: these are made a little bigger than that. (Where malloc has another rule this costs a few hundred bytes.)
+    static const size_t kBulkBytes = 4100;
 
     /// A feed that is not enabled refuses every stream (the player is not in the group).
     void setEnabled(bool enabled) { enabled_ = enabled; }
