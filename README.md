@@ -3,9 +3,11 @@
 A **Sendspin server** on an ESP32: it takes an audio stream from the **network** and sends it, in sync, to the Sendspin players of the network (for example [esp-speaker](https://github.com/tobexyz/esp-speaker),
 YAACC on a phone, or any other player), and plays it on the speaker of the board too.
 
-> **Status.** Under construction. Built and tested on the computer (the pure parts, end to end from the input to a player) and built by CI; the owner's boards have run the network input
-> (HTTP/HTTPS, MP3, FLAC, WAV, PCM, playlists), players, the speaker of the board and the controller endpoint. New and not yet tried on a board: pairing (token and static code), the DLNA renderer,
-> resampling, metadata, per-player volume and delay. The specification is in `.claude/specs/2026-12-18-network-input-server/`.
+> **Status.** Under construction (branch `feat/group-role`; `main` is older). Built and tested on the computer (the pure parts, end to end from the input to a player: 276 tests, also with
+> AddressSanitizer and UBSan, fuzz tests for everything that comes from the network) and built by CI. The owner's boards have run the network input (HTTP/HTTPS, MP3, FLAC, WAV, PCM, playlists),
+> players, the speaker of the board and the controller endpoint. **New and not yet heard on a board:** AAC, stored stations and the station search, FLAC to the players, the visualizer role, the group
+> manager role, pairing (token and static code), the DLNA renderer, resampling, metadata, per-player volume and delay. The libraries are pinned by commit until they are tagged after the board test;
+> [docs/board-test.md](docs/board-test.md) is the checklist for it. The specification and the open tasks are in `.claude/specs/2026-12-18-network-input-server/`.
 
 The firmware is built on three libraries: [esp-sendspin-core](https://github.com/tobexyz/esp-sendspin-core) (the protocol), [esp-device-kit](https://github.com/tobexyz/esp-device-kit) (Wi-Fi and portal,
 web server, store, audio output: nothing of Sendspin) and [esp-sendspin-device](https://github.com/tobexyz/esp-sendspin-device) (the identity and the player sink of a Sendspin device). Sister projects:
