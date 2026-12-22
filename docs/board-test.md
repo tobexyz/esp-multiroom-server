@@ -55,8 +55,8 @@ Start with the server alone, then the speaker, then the visualizer: a problem is
 ## AAC internet radio (new, not tried on a board)
 
 * Play an AAC stream (for example a station that the search finds as *AAC* with the filter on) and a HE-AAC one (*AAC+*). Expect the log line `input: 48000 Hz, 2 channels, 16 bit; stack never used N KB`.
-  **Write down N** for LC and for HE-AAC: the input task has 36 KB; below about 4 KB it is too small (a crash with *Stack canary* in the log or a reboot would mean that), above 16 KB it can be made smaller to
-  give the internal heap back (`xTaskCreate(task, "input", ...)` in `src/input_task.cpp`).
+  **Write down N** for LC and for HE-AAC: the AAC task (`BigStack` in `src/input_task.cpp`) has 36 KB and exists only while an AAC stream plays; below about 4 KB it is too small (a crash with *Stack canary* in
+  the log or a reboot would mean that), above 16 KB it can be made smaller. With little internal memory the log says `input: no memory for the AAC task` and the stream fails with a message instead of crashing.
 * `heap` and `psram` before and while an AAC stream plays (the decoder is created once per connection: after a few reconnects the internal heap must come back to the same number).
 * HE-AAC v2 stations play in mono (no parametric stereo); say which stations you tried and whether the sound is right.
 * A stream of more than 6 channels or LATM must say so on the Stream tab (*error*), not stay silent.

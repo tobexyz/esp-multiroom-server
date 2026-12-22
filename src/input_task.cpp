@@ -2,6 +2,7 @@
 
 #include <WiFi.h>
 #include <cstring>
+#include <functional>
 #include <esp_heap_caps.h>
 #include <WiFiClientSecure.h>
 
@@ -40,6 +41,63 @@ void publish(const char* state, const std::string& error = std::string()) {
     }
 }
 
+/// A task with a big stack that runs one function at a time for the input task, which waits for it. It is made when an AAC stream plays and ends with that stream: the AAC decoder
+/// keeps about 25 KB of its working data on the stack (36 KB are given), and the internal memory is the scarce one (an https connection needs 40 to 50 KB of it), so the input task,
+/// which exists always, must not carry that stack.
+class BigStack {
+public:
+    ~BigStack() { stop(); }
+    /// @return false if the task could not be made (not enough internal memory in one piece)
+    bool run(const std::function<void()>& function) {
+        if (task_ == nullptr && !start()) return false;
+        function_ = &function;
+        xSemaphoreGive(go_);
+        xSemaphoreTake(done_, portMAX_DELAY);
+        return true;
+    }
+
+private:
+    static const uint32_t kStackBytes = 36 * 1024;
+    bool start() {
+        go_ = xSemaphoreCreateBinary();
+        done_ = xSemaphoreCreateBinary();
+        if (go_ != nullptr && done_ != nullptr && xTaskCreate(trampoline, "aac", kStackBytes, this, 3, &task_) == pdPASS) return true;
+        task_ = nullptr;
+        release();
+        event_log::add("input: no memory for the AAC task; heap %uK blk %uK", (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
+                       (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024));
+        return false;
+    }
+    void stop() {
+        if (task_ == nullptr) return;
+        quit_ = true;
+        xSemaphoreGive(go_);
+        xSemaphoreTake(done_, portMAX_DELAY);  // the task has finished with the semaphores
+        task_ = nullptr;
+        release();
+    }
+    void release() {
+        if (go_ != nullptr) vSemaphoreDelete(go_);
+        if (done_ != nullptr) vSemaphoreDelete(done_);
+        go_ = done_ = nullptr;
+    }
+    static void trampoline(void* self) { ((BigStack*)self)->loop(); }
+    void loop() {
+        while (true) {
+            xSemaphoreTake(go_, portMAX_DELAY);
+            if (quit_) break;
+            (*function_)();
+            xSemaphoreGive(done_);
+        }
+        xSemaphoreGive(done_);
+        vTaskDelete(nullptr);
+    }
+    TaskHandle_t task_ = nullptr;
+    SemaphoreHandle_t go_ = nullptr, done_ = nullptr;
+    const std::function<void()>* function_ = nullptr;
+    volatile bool quit_ = false;
+};
+
 bool stillWanted(uint32_t generation) { return gWanted && gGeneration == generation; }
 
 /// Reads the response of one request. @return true if the stream was played to its end or stopped; false: an error to retry (the reason is published)
@@ -76,7 +134,9 @@ Outcome playOnce(const mr::Url& url, uint32_t generation, std::string& redirectT
 
     mr::InputPipeline::Config pipelineConfig;
     pipelineConfig.pathHint = url.path;
+    BigStack bigStack;  // made only if the stream is AAC
     mr::InputPipeline pipeline(pipelineConfig);
+    pipeline.setHeavy([&bigStack](const std::function<void()>& function) { return bigStack.run(function); });
     bool formatSet = false;
     uint64_t bytes = 0;
     std::string lastTitle;
@@ -89,7 +149,7 @@ Outcome playOnce(const mr::Url& url, uint32_t generation, std::string& redirectT
             kit::Guard g(gMutex);
             gStatus.format = text;
             gStatus.station = pipeline.stationName();
-            // the stack that was never touched until now (the first frame is decoded): the AAC decoder keeps about 25 KB of its working data on the stack, SBR more
+            // the stack of the task that decodes (the input task, the AAC task for AAC) that was never touched until now: the first frame is decoded
             event_log::add("input: %s; stack never used %u KB", text, (unsigned)(uxTaskGetStackHighWaterMark(nullptr) / 1024));
         }
         gRate = pipeline.format().sampleRate;
@@ -292,9 +352,8 @@ void begin() {
     if (gMutex != nullptr) return;
     gMutex = xSemaphoreCreateMutex();
     gStatus.state = "idle";
-    // the MP3 decoder keeps about 15 KB of its working data on the stack, the AAC decoder (FAAD2) about 25 KB for a stereo frame and 10 to 16 KB more for SBR (the stack
-    // use of the C functions was read from gcc -fstack-usage on the computer, not measured on the board: the log line "stack never used" says what is left)
-    xTaskCreate(task, "input", 36864, nullptr, 3, nullptr);
+    // the MP3 decoder keeps about 15 KB of its working data on the stack; the AAC decoder needs more and runs on a task of its own while an AAC stream plays (BigStack)
+    xTaskCreate(task, "input", 24576, nullptr, 3, nullptr);
 }
 
 void play() {

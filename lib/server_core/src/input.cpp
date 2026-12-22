@@ -191,11 +191,15 @@ void InputPipeline::decodeMp3(const uint8_t* data, size_t len) {
 }
 
 void InputPipeline::decodeAac(const uint8_t* data, size_t len) {
-    aac_->feed(data, len, [this](const uint8_t* pcm, size_t n) {
-        if (!ok()) return;
-        if (!formatKnown_ && !accept(aac_->sampleRate(), 2, 16)) return;  // the decoder gives stereo
-        emitDecoded(pcm, n);
-    });
+    auto decode = [this, data, len]() {
+        aac_->feed(data, len, [this](const uint8_t* pcm, size_t n) {
+            if (!ok()) return;
+            if (!formatKnown_ && !accept(aac_->sampleRate(), 2, 16)) return;  // the decoder gives stereo
+            emitDecoded(pcm, n);
+        });
+    };
+    if (!heavy_) decode();
+    else if (!heavy_(decode)) return fail("not enough memory for the AAC decoder (it needs a stack of 36 KB in one piece)");
     if (aac_->unsupported()) fail("this AAC stream has more channels than the 5.1 that can be mixed down to stereo");
 }
 

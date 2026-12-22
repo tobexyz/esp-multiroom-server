@@ -330,3 +330,50 @@ TEST(input_reads_aac_with_icy_titles_and_chunks) {
     mr::AacDecoder plain;
     CHECK(pcm == decode(aac, aac.size(), plain));
 }
+
+TEST(input_runs_only_the_aac_decoder_through_the_heavy_hook_and_gives_the_same_audio) {
+    std::string aac = readFile("tone_44100_stereo.aac");
+    Result reference = run(aac, 900, "audio/aac");
+    int calls = 0;
+    mr::InputPipeline p;
+    std::string pcm;
+    p.setSink([&](const uint8_t* d, size_t n) { pcm.append((const char*)d, n); });
+    p.setHeavy([&](const std::function<void()>& f) {
+        calls++;
+        f();
+        return true;
+    });
+    std::string all = "HTTP/1.1 200 OK\r\nContent-Type: audio/aac\r\n\r\n" + aac;
+    for (size_t i = 0; i < all.size(); i += 900) p.feed((const uint8_t*)all.data() + i, std::min((size_t)900, all.size() - i));
+    p.finish();
+    CHECK(p.ok());
+    CHECK(calls >= 7);  // once per piece of the stream that reaches the decoder (7.5 KB in pieces of 900 bytes)
+    CHECK(pcm == reference.pcm);
+
+    // an MP3 stream does not need it
+    int mp3Calls = 0;
+    mr::InputPipeline q;
+    q.setSink([&](const uint8_t*, size_t) {});
+    q.setHeavy([&](const std::function<void()>& f) {
+        mp3Calls++;
+        f();
+        return true;
+    });
+    std::string mp3 = "HTTP/1.1 200 OK\r\nContent-Type: audio/mpeg\r\n\r\n" + readFile("tone_44100_stereo.mp3");
+    q.feed((const uint8_t*)mp3.data(), mp3.size());
+    CHECK(q.ok());
+    CHECK_EQ(mp3Calls, 0);
+}
+
+TEST(input_fails_with_a_message_when_the_heavy_hook_cannot_run_the_decoder) {
+    std::string aac = readFile("tone_44100_stereo.aac");
+    mr::InputPipeline p;
+    size_t out = 0;
+    p.setSink([&](const uint8_t*, size_t n) { out += n; });
+    p.setHeavy([&](const std::function<void()>&) { return false; });  // no memory for the big stack
+    std::string all = "HTTP/1.1 200 OK\r\nContent-Type: audio/aac\r\n\r\n" + aac;
+    p.feed((const uint8_t*)all.data(), all.size());
+    CHECK(!p.ok());
+    CHECK(p.error().find("memory") != std::string::npos);
+    CHECK_EQ(out, (size_t)0);
+}

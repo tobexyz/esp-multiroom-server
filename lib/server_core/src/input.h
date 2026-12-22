@@ -31,6 +31,11 @@ public:
     explicit InputPipeline(const Config& config) : cfg_(config) {}
 
     void setSink(const Sink& sink) { sink_ = sink; }
+    /// A hook that runs the AAC decoder, which needs a stack of about 36 KB (the firmware runs it on a task of that size that exists only while an AAC stream plays, so that
+    /// the input task, which exists always, can stay small). It runs the function and returns true, or returns false when it cannot (no memory): the input then fails. Without a hook
+    /// the decoder runs where feed() is called.
+    typedef std::function<bool(const std::function<void()>&)> Heavy;
+    void setHeavy(const Heavy& heavy) { heavy_ = heavy; }
     void feed(const uint8_t* data, size_t len);
     /// The stream ended: what a decoder or the resampler still holds (the last FLAC frame, the tail of the filter) comes out.
     void finish();
@@ -71,6 +76,7 @@ private:
 
     Config cfg_;
     Sink sink_;
+    Heavy heavy_;
     HttpHeadParser head_;
     ChunkedDecoder chunked_;
     bool useChunked_ = false;
