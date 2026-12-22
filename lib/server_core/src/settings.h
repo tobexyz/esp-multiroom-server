@@ -41,6 +41,7 @@ struct Settings {
     bool httpsInsecure = false;  // https: do not check the certificate of the server (self-signed, a root the device does not know)
     std::string inputUrl;  // an http:// address; empty: no input
     int bufferMs = kBufferDefaultMs;  // 200 to 3000: the buffer at the players (see buffer_plan.h); applies after a restart
+    bool visualizer = true;  // a display (visualizer role) gets the analysis of the audio; off: no analysis and no frames (the analysis takes a large part of a core). Applies from the next connection of a display
     bool flac = true;  // a player that takes FLAC gets FLAC (about half of the bytes of PCM for music); off: PCM for all. Applies from the next start of a stream
     bool autoplay = false;  // play the address again after a restart of the device (off: the device waits for a command)
     // the stations of internet radio that the operator saved (at most 20); the page plays one by setting the address and starting the input. They have their own keys in the flash

@@ -271,6 +271,25 @@ TEST(settings_flac_is_on_by_default_and_a_switch_of_its_own) {
     CHECK(!back.flac);
 }
 
+TEST(settings_visualizer_analysis_is_on_by_default_and_a_switch_of_its_own) {
+    mr::Settings s;
+    CHECK(s.visualizer);
+    CHECK(s.toJson(true).get("visualizer")->asBool());
+    sp::Json patch;
+    sp::Json::parse("{\"visualizer\":false}", patch);
+    std::string err;
+    CHECK(s.apply(patch, &err));
+    CHECK(!s.visualizer);
+    CHECK(s.flac);  // the other switch is not touched
+    sp::Json bad;
+    sp::Json::parse("{\"visualizer\":\"no\"}", bad);
+    CHECK(!s.apply(bad, &err));
+    CHECK(!err.empty());
+    mr::Settings back;
+    CHECK(back.apply(s.toJson(true), &err));
+    CHECK(!back.visualizer);
+}
+
 // ---- stored stations of internet radio
 
 namespace {

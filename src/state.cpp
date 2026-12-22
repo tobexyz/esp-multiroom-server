@@ -10,6 +10,7 @@ namespace state {
 namespace {
 SemaphoreHandle_t gSettingsMutex;
 mr::Settings gSettings;
+std::atomic<bool> gVisualizer{true};  // settings.visualizer
 std::atomic<bool> gFlac{true};  // settings.flac, for the tasks of the links (they read it often)
 const char* kSettingsKey = "settings";  // the settings are one JSON text under one key of the store
 
@@ -86,6 +87,7 @@ void publishControls(const mr::Settings& s) {
     c.muted = s.muted;
     audio_out::setControls(c);
     gFlac = s.flac;
+    gVisualizer = s.visualizer;
 }
 }  // namespace
 
@@ -96,6 +98,8 @@ void init() {
 }
 
 bool flacEnabled() { return gFlac; }
+
+bool visualizerEnabled() { return gVisualizer; }
 
 mr::Settings settings() {
     Guard g(gSettingsMutex);

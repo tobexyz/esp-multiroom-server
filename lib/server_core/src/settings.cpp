@@ -115,6 +115,10 @@ bool Settings::apply(const sp::Json& patch, std::string* error) {
         if (!v->isInt() || v->asInt() < kBufferMinMs || v->asInt() > kBufferMaxMs) return fail("the buffer must be 200 to 3000 ms");
         next.bufferMs = (int)v->asInt();
     }
+    if ((v = patch.get("visualizer")) != nullptr) {
+        if (!v->isBool()) return fail("visualizer must be true or false");
+        next.visualizer = v->asBool();
+    }
     if ((v = patch.get("flac")) != nullptr) {
         if (!v->isBool()) return fail("flac must be true or false");
         next.flac = v->asBool();
@@ -207,6 +211,7 @@ sp::Json Settings::toJson(bool secrets, bool withStations) const {
     for (const auto& d : playerDelays) delays.set(d.first.c_str(), sp::Json::integer(d.second));
     j.set("playerDelays", delays);
     j.set("bufferMs", sp::Json::integer(bufferMs));
+    j.set("visualizer", sp::Json::boolean(visualizer));
     j.set("flac", sp::Json::boolean(flac));
     j.set("autoplay", sp::Json::boolean(autoplay));
     if (withStations) {

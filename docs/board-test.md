@@ -61,6 +61,16 @@ Start with the server alone, then the speaker, then the visualizer: a problem is
   and the chunks are the parts that moved): `late` and `underruns` must not grow. If something is wrong with the new limit, the CI artifact has a second firmware, `yb-esp32-s3-dac-bulk1024/firmware.bin`, with the global limit of 1024 (the first version of this fix): flash it and compare.
 * **A switch of the sample rate of the speaker** (`switch to 44100 Hz: ok (N ms)` in the log) took **40 seconds** on the first run with the new limit, with the audio late and the stream restarting every 4 s afterwards. It should take about 100 ms. When it takes more than 500 ms the log has a second line `audio rate 44100: lock .. ms, bus .. ms, DAC .. ms, controls .. ms`: send both. The time is in the lock of the audio task, in the I2S bus, or in the DAC over I2C. **Cause found (2026-12-22):** the second run showed `lock 2171 ms, bus 0 ms, DAC 186 ms`: the audio task holds the lock for a whole block and takes it again at once, so the task that changes the rate (a lower priority) got it only by chance. Fixed in the kit (the audio task waits a tick while a change is waiting); the line should now show `lock` below 20 ms, or not appear.
 
+## The default firmware under load (2026-12-22, three players, FLAC on): the CPU is the limit
+
+* `web loop: waited up to 2 to 6 s for the CPU in 10 s` (the web page and everything on the loop task starve), `stream task: busy 36 to 58 %` (the longest step 14 to 72 ms, a step should be a few ms),
+  the decoder at about 1 times real time with 85 to 90 % of the wall time in it (it ran 4 times real time when nothing else was going on): the two cores are full. **Lowest free internal memory since the
+  start: 304 bytes** (a restart `CRASH (exception or abort)` follows): when the tasks are starved the Wi-Fi and TCP buffers pile up in the internal memory until it is gone. One restart was `restart by the program`
+  after `wifi: disconnected, reason 8` (the device left its access point and moved to the other one, then the program restarted itself).
+* The analysis for the displays is the first suspect for the stream task (its work area is in the PSRAM, which is slower than the internal memory). **New switch: "Visualizer for displays"** (Stream tab,
+  `visualizer` in the settings, on by default). **Test matrix** (reconnect the displays or restart after changing it; look at `web loop`, `stream task`, `lowest since start` after 3 minutes of play):
+  FLAC on/visualizer on (as before), FLAC on/visualizer off, FLAC off/visualizer on, FLAC off/visualizer off.
+
 ## The 1024 firmware is not an option (2026-12-22, three players, FLAC off)
 
 * With the global limit of 1024 the input read **15 KB/s of MP3 (0.6 times real time) with 86 to 89 % of its time in the decoder**, the stream ran dry 3 s after it started, the web page hung and the task watchdog
