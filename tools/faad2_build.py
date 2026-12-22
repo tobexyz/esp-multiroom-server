@@ -5,6 +5,7 @@
 # compiler of the computer: the compiler of the board is set up after the pre scripts; the first version of this script did that and the linker refused the objects).
 Import("env")
 import os
+from SCons.Node import FS
 
 faad = os.path.join(env["PROJECT_DIR"], "third_party", "faad2")
 libfaad = os.path.join(faad, "libfaad")
@@ -25,5 +26,5 @@ defines = [
 paths = [libfaad, os.path.join(faad, "include")]
 
 nodes = env.CollectBuildFiles(os.path.join("$BUILD_DIR", "faad2"), libfaad, "+<*.c>")
-objects = [env.Object(node, CPPDEFINES=defines, CPPPATH=paths) if isinstance(node, File) else node for node in nodes]
+objects = [env.Object(node, CPPDEFINES=defines, CPPPATH=paths) if isinstance(node, FS.File) else node for node in nodes]
 DefaultEnvironment().Append(PIOBUILDFILES=objects)
