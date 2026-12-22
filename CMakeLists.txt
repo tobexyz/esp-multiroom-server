@@ -2,7 +2,7 @@
 #   cmake -S . -B build && cmake --build build && ctest --test-dir build --output-on-failure
 # The core library (esp-sendspin-core) comes from a folder next to this one, from -DESP_SENDSPIN_CORE_DIR=..., or is fetched from GitHub.
 cmake_minimum_required(VERSION 3.16)
-project(esp_multiroom_server_tests CXX)
+project(esp_multiroom_server_tests C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 if(NOT CMAKE_BUILD_TYPE)
@@ -40,6 +40,19 @@ if(NOT EXISTS ${CMAKE_SOURCE_DIR}/third_party/minimp3/minimp3.h)
   message(FATAL_ERROR "third_party/minimp3 is empty: run  git submodule update --init")
 endif()
 target_include_directories(server_core PRIVATE ${CMAKE_SOURCE_DIR}/third_party/minimp3)
+# FAAD2 (AAC) is a git submodule too; its C sources are built here as a library with the same switches as tools/faad2_build.py gives the firmware: AAC LC and HE-AAC (SBR in
+# its low power form, without parametric stereo: the stack that the full form needs is 40 to 65 KB), no MAIN, LTP, SSR, LD or DRM profiles
+if(NOT EXISTS ${CMAKE_SOURCE_DIR}/third_party/faad2/libfaad/decoder.c)
+  message(FATAL_ERROR "third_party/faad2 is empty: run  git submodule update --init")
+endif()
+file(GLOB FAAD_SRC ${CMAKE_SOURCE_DIR}/third_party/faad2/libfaad/*.c)
+add_library(faad2 STATIC ${FAAD_SRC})
+target_include_directories(faad2 PUBLIC ${CMAKE_SOURCE_DIR}/third_party/faad2/include)
+target_include_directories(faad2 PRIVATE ${CMAKE_SOURCE_DIR}/third_party/faad2/libfaad)
+target_compile_definitions(faad2 PRIVATE LC_ONLY_DECODER SBR_LOW_POWER HAVE_INTTYPES_H=1 HAVE_MEMCPY=1 HAVE_STRING_H=1 HAVE_STRINGS_H=1 HAVE_SYS_STAT_H=1 HAVE_SYS_TYPES_H=1 "PACKAGE_VERSION=\"2.11.4\"")
+target_compile_options(faad2 PRIVATE -w)  # not our code
+target_link_libraries(faad2 PUBLIC m)
+target_link_libraries(server_core PUBLIC faad2)
 target_link_libraries(server_core PUBLIC sendspin_core)
 
 file(GLOB TEST_SRC ${CMAKE_SOURCE_DIR}/test/*.cpp)

@@ -95,8 +95,14 @@ const setS = o => vm.runInContext('S=' + JSON.stringify(o), ctx);
     { name: 'Too long', url: 'http://h.example/' + 'x'.repeat(300), url_resolved: 'http://h.example/' + 'x'.repeat(300), codec: 'MP3', bitrate: 1, countrycode: 'DE' },
     { name: '', url: 'http://noname/1', url_resolved: 'http://noname/1', codec: 'MP3', bitrate: 1, countrycode: 'DE' },
     { name: '<i>Jazz</i> ' + 'j'.repeat(60), url: 'https://jazz.example:8443/live', url_resolved: '', codec: 'MP3', bitrate: 0, countrycode: '' },
+    { name: 'AAC station', url: 'http://aac.example/live', url_resolved: '', codec: 'AAC', bitrate: 64, countrycode: 'FR' },
+    { name: 'AAC+ station', url: 'http://aacp.example/live', url_resolved: '', codec: 'aac+', bitrate: 32, countrycode: 'FR' },
+    { name: 'FLAC station', url: 'http://flac.example/live', url_resolved: '', codec: 'FLAC', bitrate: 900, countrycode: 'FR' },
+    { name: 'OGG station', url: 'http://ogg.example/live', url_resolved: '', codec: 'OGG', bitrate: 128, countrycode: 'FR' },
+    { name: 'Unknown station', url: 'http://unknown.example/live', url_resolved: '', codec: 'UNKNOWN', bitrate: 0, countrycode: 'FR' },
+    { name: 'HLS station', url: 'http://hls.example/live.m3u8', url_resolved: '', codec: 'AAC', bitrate: 128, countrycode: 'FR', hls: 1 },
   ];
-  E('rbq').value = ''; E('rbmp3').checked = true;
+  E('rbq').value = ''; E('rbplay').checked = true;
   directory.searches.length = 0;
   await E('rbgo').onclick();
   assert.strictEqual(directory.searches.length, 0, 'nothing is asked for an empty search');
@@ -107,16 +113,30 @@ const setS = o => vm.runInContext('S=' + JSON.stringify(o), ctx);
   const q = directory.searches[0];
   assert(/\/json\/stations\/search\?/.test(q), q);
   assert(q.includes('name=ndr%202'), 'the text is encoded: ' + q);
-  assert(q.includes('hidebroken=true') && /limit=\d+/.test(q) && q.includes('codec=MP3'), q);
+  assert(q.includes('hidebroken=true') && /limit=\d+/.test(q) && !q.includes('codec='), 'the formats are filtered here, not by the directory: ' + q);
   assert(/^https:\/\/(de1|nl1)\.api\.radio-browser\.info\//.test(q), 'a server of the list: ' + q);
   const R = E('rbl');
-  assert.strictEqual(R.children.length, 2, 'the same address once; no address, a wrong scheme, a too long address and no name are left out');
+  assert.strictEqual(R.children.length, 5, 'MP3, AAC, AAC+ and FLAC stay; the same address once; no address, a wrong scheme, a too long address, no name, OGG, unknown and HLS are left out');
   const first = R.children[0].children[0];
   assert(first.textContent.includes('NDR 2 Hamburg') && first.textContent.includes('128') && first.textContent.includes('DE'), 'name, rate and country: ' + first.textContent);
   assert(R.children[1].children[0].textContent.includes('<i>Jazz</i>'), 'markup stays text');
-  E('rbmp3').checked = false;
+  const shown = Array.from(R.children).map(r => r.children[0].textContent).join('|');
+  assert(shown.includes('AAC station') && shown.includes('AAC+ station') && shown.includes('FLAC station'), shown);
+  assert(!/OGG|Unknown|HLS/.test(shown), 'what the device cannot play is not offered: ' + shown);
+  E('rbplay').checked = false;
   await E('rbgo').onclick();
-  assert(!directory.searches[directory.searches.length - 1].includes('codec='), 'MP3 only off: no codec filter');
+  assert(/OGG station/.test(Array.from(E('rbl').children).map(r => r.children[0].textContent).join('|')), 'filter off: all formats are shown');
+  assert(!/HLS station/.test(Array.from(E('rbl').children).map(r => r.children[0].textContent).join('|')), 'HLS cannot be played in any case');
+  const keep = directory.results;
+  directory.results = Array.from({ length: 100 }, (_, i) => ({ name: 'S' + i, url: 'http://many.example/' + i, url_resolved: '', codec: i % 2 ? 'MP3' : 'OGG', bitrate: 1, countrycode: 'DE' }));
+  E('rbplay').checked = true;
+  await E('rbgo').onclick();
+  assert.strictEqual(E('rbl').children.length, 30, 'at most 30 are shown');
+  E('rbplay').checked = false;
+  await E('rbgo').onclick();
+  assert.strictEqual(E('rbl').children.length, 30, 'at most 30 are shown, whatever the format');
+  directory.results = keep;
+  E('rbplay').checked = true;
   assert.strictEqual(directory.serverFetches, 1, 'the list of servers is asked for once');
 
   // a server that fails is skipped, all failing says so

@@ -1,3 +1,6 @@
 [submodule "third_party/minimp3"]
 	path = third_party/minimp3
 	url = https://github.com/lieff/minimp3
+[submodule "third_party/faad2"]
+	path = third_party/faad2
+	url = https://github.com/knik0/faad2.git

@@ -7,6 +7,7 @@
 namespace mr {
 
 namespace {
+const size_t kMaxSniff = 16 * 1024;  // the most bytes of tag that are waited for to see what follows it
 std::string lowerOf(std::string s) {
     for (char& c : s) c = (char)tolower((unsigned char)c);
     return s;
@@ -66,7 +67,10 @@ void InputPipeline::onHead() {
     } else if (wanted == "flac" || type.find("flac") != std::string::npos) {
         kind_ = Flac;
         flac_.reset(new FlacInput());
-    } else if (type.find("aac") != std::string::npos || type.find("ogg") != std::string::npos || type.find("opus") != std::string::npos) {
+    } else if (wanted == "aac" || type.find("aac") != std::string::npos) {
+        kind_ = Aac;
+        aac_.reset(new AacDecoder());
+    } else if (type.find("ogg") != std::string::npos || type.find("opus") != std::string::npos) {
         return fail("this audio format is not supported (" + type + ")");
     }
     // otherwise decided by the first bytes
@@ -121,8 +125,9 @@ void InputPipeline::toPcm(const uint8_t* data, size_t len) {
     if (kind_ == Undecided) {
         // the type said nothing: a WAV starts with "RIFF"; anything else is not known
         peek_.append((const char*)data, len);
-        if (peek_.size() < 10) return;  // enough to tell WAV, MP3, FLAC and the playlists apart
+        if (peek_.size() < 10) return;  // enough to tell WAV, MP3, AAC, FLAC and the playlists apart
         std::string startLower = lowerOf(peek_.substr(0, 10));
+        const uint8_t* b = (const uint8_t*)peek_.data();
         if (peek_.compare(0, 4, "RIFF") == 0) {
             kind_ = Wav;
         } else if (peek_.compare(0, 4, "fLaC") == 0) {
@@ -130,11 +135,26 @@ void InputPipeline::toPcm(const uint8_t* data, size_t len) {
             flac_.reset(new FlacInput());
         } else if (startLower.compare(0, 7, "#extm3u") == 0 || startLower.compare(0, 9, "[playlist") == 0) {
             kind_ = Playlist;
-        } else if (peek_.compare(0, 3, "ID3") == 0 || ((uint8_t)peek_[0] == 0xFF && ((uint8_t)peek_[1] & 0xE0) == 0xE0)) {
-            kind_ = Mp3;  // an ID3 tag or the sync word of an MPEG audio frame
+        } else if (peek_.compare(0, 3, "ID3") == 0) {
+            // a tag is in front of MP3 and of AAC (ADTS); what follows it tells which: the tag is waited for (a long one is no reason to wait: MP3 then)
+            size_t tag = 10 + (((size_t)(b[6] & 0x7F) << 21) | ((size_t)(b[7] & 0x7F) << 14) | ((size_t)(b[8] & 0x7F) << 7) | (size_t)(b[9] & 0x7F)) + ((b[5] & 0x10) ? 10 : 0);
+            if (tag + 2 > kMaxSniff) {
+                kind_ = Mp3;
+            } else if (peek_.size() < tag + 2) {
+                return;
+            } else {
+                kind_ = AacDecoder::isSync(b + tag) ? Aac : Mp3;
+            }
+            if (kind_ == Mp3) mp3_.reset(new Mp3Decoder());
+            else aac_.reset(new AacDecoder());
+        } else if (AacDecoder::isSync(b)) {
+            kind_ = Aac;  // the sync word of ADTS: 12 bits of 1 and the layer 0 (an MPEG audio frame has layer 1 to 3)
+            aac_.reset(new AacDecoder());
+        } else if (b[0] == 0xFF && (b[1] & 0xE0) == 0xE0) {
+            kind_ = Mp3;  // the sync word of an MPEG audio frame
             mp3_.reset(new Mp3Decoder());
         } else {
-            return fail("the format of the stream is not known (it is neither WAV, MP3 nor FLAC; name it in the settings)");
+            return fail("the format of the stream is not known (it is neither WAV, MP3, AAC nor FLAC; name it in the settings)");
         }
         std::string held;
         held.swap(peek_);
@@ -147,6 +167,7 @@ void InputPipeline::toPcm(const uint8_t* data, size_t len) {
         return;
     }
     if (kind_ == Mp3) return decodeMp3(data, len);
+    if (kind_ == Aac) return decodeAac(data, len);
     if (kind_ == Flac) return decodeFlac(data, len);
     if (kind_ == Wav && !formatKnown_) {
         size_t used = wav_.feed(data, len);
@@ -167,6 +188,15 @@ void InputPipeline::decodeMp3(const uint8_t* data, size_t len) {
         if (!formatKnown_ && !accept(mp3_->sampleRate(), 2, 16)) return;  // the decoder gives stereo
         emitDecoded(pcm, n);
     });
+}
+
+void InputPipeline::decodeAac(const uint8_t* data, size_t len) {
+    aac_->feed(data, len, [this](const uint8_t* pcm, size_t n) {
+        if (!ok()) return;
+        if (!formatKnown_ && !accept(aac_->sampleRate(), 2, 16)) return;  // the decoder gives stereo
+        emitDecoded(pcm, n);
+    });
+    if (aac_->unsupported()) fail("this AAC stream has more channels than the 5.1 that can be mixed down to stereo");
 }
 
 void InputPipeline::flacOut(const uint8_t* pcm, size_t n) {

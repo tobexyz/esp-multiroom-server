@@ -9,6 +9,7 @@
 #include "flac_input.h"
 #include "http.h"
 #include "icy.h"
+#include "aac_decoder.h"
 #include "mp3_decoder.h"
 #include "playlist.h"
 #include "resampler.h"
@@ -51,12 +52,13 @@ public:
     std::string stationName() const { return head_.done() ? head_.head().header("icy-name") : std::string(); }
 
 private:
-    enum Kind { Undecided, Wav, Raw, Mp3, Flac, Playlist };
+    enum Kind { Undecided, Wav, Raw, Mp3, Aac, Flac, Playlist };
     void onHead();
     void body(const uint8_t* data, size_t len);
     void afterIcy(const uint8_t* data, size_t len);
     void toPcm(const uint8_t* data, size_t len);
     void decodeMp3(const uint8_t* data, size_t len);
+    void decodeAac(const uint8_t* data, size_t len);
     void decodeFlac(const uint8_t* data, size_t len);
     void flacOut(const uint8_t* pcm, size_t n);
     bool accept(int rate, int channels, int bits, bool bigEndian = false);
@@ -75,6 +77,7 @@ private:
     std::unique_ptr<IcyDemux> icy_;
     WavHeaderParser wav_;
     std::unique_ptr<Mp3Decoder> mp3_;
+    std::unique_ptr<AacDecoder> aac_;
     std::unique_ptr<FlacInput> flac_;
     std::unique_ptr<Resampler> resampler_;  // when the rate of the stream is not 44.1 or 48 kHz
     int srcChannels_ = 2;

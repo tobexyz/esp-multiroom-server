@@ -44,6 +44,16 @@ Start with the server alone, then the speaker, then the visualizer: a problem is
 * `heap` and `psram` of the server before and during play.
 * The CPU load is not shown anywhere yet. A symptom of too much load on the server: `late` grows on all players at once, or the log says `stream: the audio came too late`. Switch off, one at a time: FLAC, the visualizer (untick it), the local output.
 
+## AAC internet radio (new, not tried on a board)
+
+* Play an AAC stream (for example a station that the search finds as *AAC* with the filter on) and a HE-AAC one (*AAC+*). Expect the log line `input: 48000 Hz, 2 channels, 16 bit; stack never used N KB`.
+  **Write down N** for LC and for HE-AAC: the input task has 36 KB; below about 4 KB it is too small (a crash with *Stack canary* in the log or a reboot would mean that), above 16 KB it can be made smaller to
+  give the internal heap back (`xTaskCreate(task, "input", ...)` in `src/input_task.cpp`).
+* `heap` and `psram` before and while an AAC stream plays (the decoder is created once per connection: after a few reconnects the internal heap must come back to the same number).
+* HE-AAC v2 stations play in mono (no parametric stereo); say which stations you tried and whether the sound is right.
+* A stream of more than 6 channels or LATM must say so on the Stream tab (*error*), not stay silent.
+* The CPU: `late` of the players must not grow while the AAC stream plays (HE-AAC is the heavy case).
+
 ## Expected numbers (estimates from the host, to be checked)
 
 * FLAC of music: about 60 % of PCM bytes; of silence almost nothing. The encoder costs about 1.5 to 3 ms of a core per chunk of 20 ms and player; the analysis of the visualizer the same, at most.

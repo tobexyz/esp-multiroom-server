@@ -13,9 +13,11 @@ web server, store, audio output: nothing of Sendspin) and [esp-sendspin-device](
 
 ## What it does
 
-* **Input** (*Stream* tab): an http:// or https:// address of an MP3 stream (internet radio), a FLAC, WAV or raw PCM stream, or a playlist (.m3u, .pls) that names one. Other sample rates are converted to
+* **Input** (*Stream* tab): an http:// or https:// address of an MP3 or AAC stream (internet radio), a FLAC, WAV or raw PCM stream, or a playlist (.m3u, .pls) that names one. Other sample rates are converted to
   44.1 or 48 kHz, mono is played on both channels. If the connection breaks the input connects again by itself. **Play again after a restart** (off by default) starts the address by itself once
-  the device is on your network. Not supported: HLS (it is AAC in transport-stream segments; there is no AAC decoder) and Ogg/Opus.
+  the device is on your network. **AAC** (ADTS, what stations send as `audio/aac` and `audio/aacp`) is decoded with FAAD2: AAC LC, and HE-AAC with SBR in its low power form; HE-AAC v2 (parametric stereo, often 24 to 32 kbit/s) plays in mono,
+  5.1 is mixed down to stereo. Not supported: LATM/LOAS and MP4 files, more than 6 channels, HLS (AAC in transport-stream segments) and Ogg/Opus. **Not tried on a board:** the decoder keeps about 25 KB of its working
+  data on the stack (the input task has 36 KB for it; the first frame of a stream logs how much was never used) and about 60 KB of the heap for stereo LC (measured on the computer with 64 bit pointers; SBR adds more; the blocks above 4 KB go to the PSRAM by the default rule of the board's malloc); the CPU cost is not measured.
 * **Players**: it dials the Sendspin players it finds on the network (mDNS `_sendspin._tcp`) that you tick. A player that is not reachable is tried again after 2, 4, 8 and then every 16 seconds, at once
   when it shows up at another address. Players that dial the server themselves are not accepted yet.
 * **Players added by a controller** (role `_yaacc_group@v1`, specified in [yaacc-roles-for-sendspin](https://github.com/tobexyz/yaacc-roles-for-sendspin)): a controller that offers the role is told the
@@ -74,7 +76,7 @@ Windows "Cast to device") that picks it plays a track on the whole group, throug
 * Pause stops reading and ends the stream at once; Play goes on where the reading stopped (up to a second of audio in the buffer is skipped). A server that closed the connection meanwhile makes
   Play start the track again.
 * **UPnP has no password**: while the switch *DLNA renderer* (Device card, System tab, on by default) is on, anyone on the network can play an address on the group. Switch it off if that is not what you want.
-* The *Status* tab shows the transport, the track and the number of subscribers. Not built: gapless playback (SetNextAVTransportURI), seeking, playlists on the device, HLS, AAC, Ogg and Opus.
+* The *Status* tab shows the transport, the track and the number of subscribers. Not built: gapless playback (SetNextAVTransportURI), seeking, playlists on the device, HLS, Ogg and Opus.
 
 ## Security notes
 

@@ -88,7 +88,8 @@ Outcome playOnce(const mr::Url& url, uint32_t generation, std::string& redirectT
             kit::Guard g(gMutex);
             gStatus.format = text;
             gStatus.station = pipeline.stationName();
-            event_log::add("input: %s", text);
+            // the stack that was never touched until now (the first frame is decoded): the AAC decoder keeps about 25 KB of its working data on the stack, SBR more
+            event_log::add("input: %s; stack never used %u KB", text, (unsigned)(uxTaskGetStackHighWaterMark(nullptr) / 1024));
         }
         gRate = pipeline.format().sampleRate;
         while (n > 0 && stillWanted(generation) && !gPaused) {
@@ -290,7 +291,9 @@ void begin() {
     if (gMutex != nullptr) return;
     gMutex = xSemaphoreCreateMutex();
     gStatus.state = "idle";
-    xTaskCreate(task, "input", 24576, nullptr, 3, nullptr);  // the MP3 decoder keeps about 15 KB of its working data on the stack
+    // the MP3 decoder keeps about 15 KB of its working data on the stack, the AAC decoder (FAAD2) about 25 KB for a stereo frame and 10 to 16 KB more for SBR (the stack
+    // use of the C functions was read from gcc -fstack-usage on the computer, not measured on the board: the log line "stack never used" says what is left)
+    xTaskCreate(task, "input", 36864, nullptr, 3, nullptr);
 }
 
 void play() {

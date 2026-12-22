@@ -11,6 +11,7 @@
 #include "group_manager.h"
 #include "http.h"
 #include "icy.h"
+#include "aac_decoder.h"
 #include "input.h"
 #include "playlist.h"
 #include "settings.h"
@@ -220,12 +221,13 @@ TEST(fuzz_wav_the_header_parser_takes_damaged_headers_and_a_valid_one_in_any_pie
 }
 
 TEST(fuzz_input_a_radio_stream_of_any_kind_damaged_and_cut_anywhere_never_crashes_the_pipeline) {
-    static const char* files[] = {"tone_44100_stereo.mp3", "tone_44100_stereo_id3.mp3", "tone_22050_mono.mp3", "tone_44100_stereo.flac", "tone_48000_mono.flac", "tone_44100_24bit.flac"};
+    static const char* files[] = {"tone_44100_stereo.mp3", "tone_44100_stereo_id3.mp3", "tone_22050_mono.mp3", "tone_44100_stereo.flac", "tone_48000_mono.flac", "tone_44100_24bit.flac",
+                                  "tone_44100_stereo.aac", "tone_48000_mono.aac", "tone_48000_51.aac", "tone_22050_stereo.aac", "tone_48000_71.aac"};
     static const char* types[] = {"audio/mpeg", "audio/flac", "audio/x-wav", "audio/aacp", "audio/x-scpls", "application/vnd.apple.mpegurl", "", "text/html"};
     std::vector<std::vector<uint8_t>> audio;
     for (const char* f : files) audio.push_back(readFixture(f));
     for (const auto& a : audio) CHECK(!a.empty());
-    for (int seed = 1; seed <= fz::rounds(120); seed++) {
+    for (int seed = 1; seed <= fz::rounds(200); seed++) {
         Rng r(seed);
         std::string head = "HTTP/1.0 200 OK\r\nContent-Type: " + std::string(types[r.below(8)]) + "\r\n" + (r.chance(30) ? "icy-metaint: 4096\r\n" : "") +
                            (r.chance(20) ? "Transfer-Encoding: chunked\r\n" : "") + "\r\n";
@@ -249,6 +251,34 @@ TEST(fuzz_input_a_radio_stream_of_any_kind_damaged_and_cut_anywhere_never_crashe
         pipe.finish();
         (void)pipe.playlist();
         CHECK(out < wire.size() * 4000);  // a decoder cannot make more than a few thousand times the bytes it was given
+    }
+}
+
+TEST(fuzz_aac_a_stream_damaged_cut_and_mixed_with_junk_never_crashes_the_decoder_and_its_buffer_stays_small) {
+    static const char* files[] = {"tone_44100_stereo.aac", "tone_48000_mono.aac", "tone_48000_51.aac", "tone_22050_stereo.aac", "tone_48000_71.aac"};
+    std::vector<std::vector<uint8_t>> audio;
+    for (const char* f : files) audio.push_back(readFixture(f));
+    for (const auto& a : audio) CHECK(!a.empty());
+    for (int seed = 1; seed <= fz::rounds(150); seed++) {
+        Rng r(seed);
+        std::vector<uint8_t> wire;
+        int parts = r.range(1, 3);
+        for (int i = 0; i < parts; i++) {
+            if (r.chance(30)) {
+                std::vector<uint8_t> junk = fz::randomBytes(r, r.below(3000));
+                wire.insert(wire.end(), junk.begin(), junk.end());
+            }
+            const std::vector<uint8_t>& a = audio[r.below((uint32_t)audio.size())];
+            wire.insert(wire.end(), a.begin(), a.end());
+        }
+        if (r.chance(85)) wire = fz::mutate(r, wire);
+        mr::AacDecoder d;
+        size_t out = 0;
+        inPieces(r, wire, [&](const uint8_t* p, size_t n) {
+            d.feed(p, n, [&](const uint8_t*, size_t m) { out += m; });
+            CHECK(d.bufferedBytes() <= 16 * 1024 + 2048);
+        });
+        CHECK(out <= wire.size() * 40);  // a frame of 1024 samples (4 KB) is at least 10 bytes of stream, with SBR 8 KB
     }
 }
 
