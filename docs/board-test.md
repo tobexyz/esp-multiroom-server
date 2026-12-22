@@ -61,6 +61,14 @@ Start with the server alone, then the speaker, then the visualizer: a problem is
   and the chunks are the parts that moved): `late` and `underruns` must not grow. If something is wrong with the new limit, the CI artifact has a second firmware, `yb-esp32-s3-dac-bulk4096/firmware.bin`, with the old rule (`-DMR_BULK_LIMIT=4096`): flash it and compare.
 * **A switch of the sample rate of the speaker** (`switch to 44100 Hz: ok (N ms)` in the log) took **40 seconds** on the first run with the new limit, with the audio late and the stream restarting every 4 s afterwards. It should take about 100 ms. When it takes more than 500 ms the log has a second line `audio rate 44100: lock .. ms, bus .. ms, DAC .. ms, controls .. ms`: send both. The time is in the lock of the audio task, in the I2S bus, or in the DAC over I2C. **Cause found (2026-12-22):** the second run showed `lock 2171 ms, bus 0 ms, DAC 186 ms`: the audio task holds the lock for a whole block and takes it again at once, so the task that changes the rate (a lower priority) got it only by chance. Fixed in the kit (the audio task waits a tick while a change is waiting); the line should now show `lock` below 20 ms, or not appear.
 
+## The device restarts (seen after the first switch of the rate, both firmwares)
+
+* After a restart the top of the log (the page shows the newest line first, so look at the bottom of the lines of the first second) now has `reset: <reason>` and 8 lines `was: ...`, which are the last
+  lines that the run before the restart logged. `reset:` says *CRASH (exception or abort)*, *interrupt watchdog*, *task watchdog*, *BROWNOUT* (the supply voltage fell: a weak USB port or cable, the DAC
+  and the amplifier start) or *restart by the program*. **Send those lines.** A crash with `was: ... switch to 44100 Hz` points at the stack of the stream task (6 KB now, it was 4 KB; the log says
+  `stream task: stack never used N bytes` when fewer than 2 KB are left), a BROWNOUT at the power.
+* The serial monitor (115200) prints the panic message with the address of the crash, if one is connected during it.
+
 ## AAC internet radio (new, not tried on a board)
 
 * Play an AAC stream (for example a station that the search finds as *AAC* with the filter on) and a HE-AAC one (*AAC+*). Expect the log line `input: 48000 Hz, 2 channels, 16 bit; stack never used N KB`.

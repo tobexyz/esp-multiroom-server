@@ -52,6 +52,7 @@ const size_t kRingBytesNoPsram = 64 * 1024;      // 0.4 s, in the heap
 
 void task(void*) {
     uint32_t seenStalls = 0;
+    uint32_t lowestFree = 0xFFFFFFFF;
     for (;;) {
         uint32_t stalls;
         {
@@ -62,6 +63,12 @@ void task(void*) {
         if (stalls != seenStalls) {  // the source did not deliver in time: the players are cleared and the stream starts again
             seenStalls = stalls;
             event_log::add("stream: the audio came too late (%u times), the players start again", (unsigned)stalls);
+        }
+        // this task starts the streams, and the start of the speaker (the switch of the rate, the DAC over I2C) is the deepest thing it does: say when the stack gets low
+        uint32_t stackFree = uxTaskGetStackHighWaterMark(nullptr);
+        if (stackFree + 256 <= lowestFree) {
+            lowestFree = stackFree;
+            if (stackFree < 2048) event_log::add("stream task: stack never used %u bytes", (unsigned)stackFree);
         }
         vTaskDelay(pdMS_TO_TICKS(5));
     }
@@ -91,7 +98,7 @@ void begin() {
     gViz = new mr::VizTap(*new VizMutex(), *new VizMemory());
     gEngine->addMember(gViz);
     event_log::add("audio buffer: %u KB", (unsigned)(bytes / 1024));
-    xTaskCreate(task, "stream", 4096, nullptr, 5, nullptr);
+    xTaskCreate(task, "stream", 6144, nullptr, 5, nullptr);  // 4096 was the size before the start of the speaker (DAC over I2C) ran in this task
 }
 
 mr::ByteRing& ring() { return *gRing; }
