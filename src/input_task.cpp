@@ -212,6 +212,9 @@ Outcome playOnce(const mr::Url& url, uint32_t generation, std::string& redirectT
                 kit::Guard g(gMutex);
                 gStatus.bytes = bytes;
             }
+            // While the buffer fills at the start of a stream (11 s of audio), this loop has data at once every time and nothing in it blocks: with the decoder it kept the core busy for
+            // seconds, the idle task did not run and the task watchdog reset the chip (seen after about 9 s of a stream on the board). One tick, 1 ms, for every 2 KB is still 2 MB/s.
+            vTaskDelay(1);
         } else {
             if (!client->connected()) break;
             if (pipeline.isPlaylist() && millis() - lastData > 1500) break;  // a playlist is short: nothing more is coming
