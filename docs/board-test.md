@@ -61,6 +61,14 @@ Start with the server alone, then the speaker, then the visualizer: a problem is
   and the chunks are the parts that moved): `late` and `underruns` must not grow. If something is wrong with the new limit, the CI artifact has a second firmware, `yb-esp32-s3-dac-bulk1024/firmware.bin`, with the global limit of 1024 (the first version of this fix): flash it and compare.
 * **A switch of the sample rate of the speaker** (`switch to 44100 Hz: ok (N ms)` in the log) took **40 seconds** on the first run with the new limit, with the audio late and the stream restarting every 4 s afterwards. It should take about 100 ms. When it takes more than 500 ms the log has a second line `audio rate 44100: lock .. ms, bus .. ms, DAC .. ms, controls .. ms`: send both. The time is in the lock of the audio task, in the I2S bus, or in the DAC over I2C. **Cause found (2026-12-22):** the second run showed `lock 2171 ms, bus 0 ms, DAC 186 ms`: the audio task holds the lock for a whole block and takes it again at once, so the task that changes the rate (a lower priority) got it only by chance. Fixed in the kit (the audio task waits a tick while a change is waiting); the line should now show `lock` below 20 ms, or not appear.
 
+## https stations fail after some minutes (seen 2026-12-22, uptime 10 min: free 45 KB, largest block 7 KB)
+
+* The free internal memory is not the whole story: the **largest block** was 7 KB (30 to 50 KB when idle at the start), so the TLS connection fails (`UNKNOWN ERROR CODE (0080)`) although 45 KB are free. The
+  memory is cut into pieces over time. Suspects: a task with a 16 KB stack is made and freed for every connection of a controller (the log line `controller ended` now has `blk` and `stk`), the
+  small blocks of the web server and the log, the players that reconnect.
+* **Try the second firmware (`yb-esp32-s3-dac-bulk1024`) again**: the comparison of the first two was done while the rate switch and the watchdog were still broken, so it said little. It puts every block
+  above 1 KB in the PSRAM, which should leave much less to cut up. Look at *largest block* after 10 minutes of the same use (DLNA polls, a controller connected).
+
 ## The device restarts (seen after the first switch of the rate, both firmwares)
 
 * After a restart the top of the log (the page shows the newest line first, so look at the bottom of the lines of the first second) now has `reset: <reason>` and 8 lines `was: ...`, which are the last

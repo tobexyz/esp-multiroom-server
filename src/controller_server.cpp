@@ -1,6 +1,7 @@
 #include "controller_server.h"
 
 #include <WiFi.h>
+#include <esp_heap_caps.h>
 #include <atomic>
 
 #include "clients.h"
@@ -125,7 +126,9 @@ void serve(WiFiClient* heapClient) {
     }
     std::string why = session.closed() ? session.closeReason() : "closed";
     session.onDisconnected();
-    event_log::add("controller ended (%s)", why.c_str());
+    // the stack that this task never used (every connection is a task of its own: a stack of 16 KB is made and freed again each time, which cuts the internal memory into pieces)
+    event_log::add("controller ended (%s); blk %uK stk %uK", why.c_str(), (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024),
+                   (unsigned)(uxTaskGetStackHighWaterMark(nullptr) / 1024));
     client.stop();
 }
 
