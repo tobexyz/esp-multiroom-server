@@ -98,6 +98,8 @@ mr::ByteRing& ring() { return *gRing; }
 
 mr::VizTap& viz() { return *gViz; }
 
+bool vizReady() { return gViz != nullptr; }
+
 void addMember(mr::ChunkMember* member) {
     if (gEngine == nullptr) return;
     kit::Guard g(gMutex);

@@ -184,7 +184,7 @@ bool PlayerLink::serve(WiFiClient& client) {
     sendspin_device::loadIdentity(cfg.staticPrivate, cfg.staticPublic);
     clients::Provider provider(id_);  // the credentials: the pairing record, a token, the approval (a selected player is approved)
     cfg.credentials = &provider;
-    cfg.serveVisualizer = true;  // a display (the music visualizer) gets the analysis of the audio; a player gets the stream
+    cfg.serveVisualizer = stream::vizReady();  // a display (the music visualizer) gets the analysis of the audio; a player gets the stream
     sp::ServerSession session(cfg, hooks);
     Listener listener("player " + id_);
     listener.attach(&session);

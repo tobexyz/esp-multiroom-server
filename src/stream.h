@@ -16,6 +16,8 @@ mr::ByteRing& ring();
 
 /// The tap of the visualizer connections: they add themselves to it and it analyses the audio for them (see viz_tap.h).
 mr::VizTap& viz();
+/// False if the stream could not be set up (no memory for the audio buffer): there is no tap then, and no visualizer role is served.
+bool vizReady();
 
 /// The members of the group get the chunks.
 void addMember(mr::ChunkMember* member);

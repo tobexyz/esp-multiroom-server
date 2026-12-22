@@ -76,6 +76,10 @@ Windows "Cast to device") that picks it plays a track on the whole group, throug
 * The DLNA renderer has no password in any case; the switch is on by default.
 * The connections to controllers and players are encrypted; who is on the other end is only known after pairing (see above).
 
+## First test on a board
+
+Nothing of the latest work (FLAC, the visualizer role, the takeover rules) has run on a board yet: see [docs/board-test.md](docs/board-test.md) for what to flash, what to expect and what to write down.
+
 ## Tests
 
 `cmake -S . -B build && cmake --build build && ctest --test-dir build`: the pure parts (input, resampler, engine, feed, the whole chain from the ring to a client session, settings, metadata, backoff,

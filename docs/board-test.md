@@ -1,0 +1,47 @@
+# The first test on the boards
+
+What to flash, what to expect and what to write down. Everything below was tested on the computer only (host tests, the firmware builds in CI); nothing has run on a board yet.
+
+## What to flash
+
+| Device | Repository, branch | Why |
+|---|---|---|
+| Server (`yb-esp32-s3-dac`) | `esp-multiroom-server`, `feat/group-role` | FLAC to the players, buffer, group role, visualizer role, log lines |
+| Speaker | `esp-speaker`, `feat/layers` | takes a new server in place of a silent connection or of the phone that only watches |
+| Visualizer | `esp-musicvisualizer`, `feat/layers` | the same takeover rule; one USB flash is needed once (partition table) if it still has an old firmware |
+
+The server and the products use the core `esp-sendspin-core` at the commit that is named in `platformio.ini` (`feat/visualizer-server` of the core); there is no tag yet.
+Start with the server alone, then the speaker, then the visualizer: a problem is easier to place that way.
+
+## 1. Start (server alone)
+
+* Log, in this order: `local output: ready`, `audio buffer: 2048 KB`, the players `joined the group`, `dlna: announced`. No reboot loop.
+* Status tab: the numbers of the heap (`heap`) and the PSRAM (`psram`). **Write them down** (before play, during play): the https radio needs a large block of the internal memory, and the log line
+  `input: reconnecting (...); internal heap free N KB, largest block M KB` names both when the radio has to reconnect.
+* Play a radio stream (the address of the owner, `autoplay` or DLNA/YAACC). Expect `stream start 48000 Hz ...` after about two seconds (250 ms of prefill and the buffer of 1.5 s).
+
+## 2. The speaker (FLAC and takeover)
+
+* The player list says `streaming FLAC, N chunks` for the speaker. On the **speaker's page**: the rate of data (`rx ... KB`), `queued ... ms`, `underruns`, `late frames`, `FLAC chunks that did not decode` (must stay 0).
+* Compare with the switch **FLAC to players that take it** off (Stream tab; applies from the next start of a stream: stop and play again): the same music as PCM. If the music is stable with PCM and not with FLAC, the encoder
+  or the decoder is the cause; if it is the same, the cause is the Wi-Fi (rssi on the speaker's page) or the buffer.
+* Restart the server while the speaker is connected: the speaker must take the server again within about 10 seconds (it gives up a silent connection after 8 s; it used to need 45 s). Log of the speaker: `replaced by a new connection (...)`.
+* With the YAACC phone connected to the speaker (state *active*, session *unpaired*, no playback): the server must still get in. Same log line.
+
+## 3. The visualizer
+
+* Server log: `<id>: visualizer`, no more `no WebSocket` at every try; Stream tab: `streaming visualizer, N frames`, `dropped` stays near 0.
+* The LEDs follow the music: loudness, spectrum, the flash on a beat (peak). They stop when the music stops and start when it plays again (stream/end and a new stream/start).
+* If the strip is late or early against the speaker: that is the latency of the display, which the server does not correct yet (write the difference down).
+
+## 4. What to write down when something is wrong
+
+* The log of the server (all of it, the newest line first as the page shows it) and the log of the device that has the problem.
+* The Stream tab line of each player (`state`, `chunks`, `late`, `dropped`, `refused`).
+* `heap` and `psram` of the server before and during play.
+* The CPU load is not shown anywhere yet. A symptom of too much load on the server: `late` grows on all players at once, or the log says `stream: the audio came too late`. Switch off, one at a time: FLAC, the visualizer (untick it), the local output.
+
+## Expected numbers (estimates from the host, to be checked)
+
+* FLAC of music: about 60 % of PCM bytes; of silence almost nothing. The encoder costs about 1.5 to 3 ms of a core per chunk of 20 ms and player; the analysis of the visualizer the same, at most.
+* Memory: about 12 KB of the internal heap for the encoder of each FLAC player (made once), about 50 KB of PSRAM for the analysis (only while a display streams).
