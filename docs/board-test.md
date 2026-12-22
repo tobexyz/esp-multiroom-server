@@ -58,7 +58,8 @@ Start with the server alone, then the speaker, then the visualizer: a problem is
   the stream are 3840 bytes each (a chunk of 20 ms), just below the 4096 bytes from which Arduino puts a block in the PSRAM, so they sat in the internal memory (about 23 KB for each FLAC player).
 * Now `heap_caps_malloc_extmem_enable(1024)` at the start of `setup()` (`MR_BULK_LIMIT` in `platformio.ini`) puts blocks above 1 KB in the PSRAM. **Check:** the Status tab shows *Free memory* and *largest block*;
   write them down at the start, with the stream running and with three players ready. They should stay above about 60 KB and 30 KB. Also listen for a change in sound (PSRAM is slower; the FLAC encoder
-  and the chunks are the parts that moved): `late` and `underruns` must not grow. If something is wrong with the new limit, `-DMR_BULK_LIMIT=4096` in `platformio.ini` is the old behaviour.
+  and the chunks are the parts that moved): `late` and `underruns` must not grow. If something is wrong with the new limit, the CI artifact has a second firmware, `yb-esp32-s3-dac-bulk4096/firmware.bin`, with the old rule (`-DMR_BULK_LIMIT=4096`): flash it and compare.
+* **A switch of the sample rate of the speaker** (`switch to 44100 Hz: ok (N ms)` in the log) took **40 seconds** on the first run with the new limit, with the audio late and the stream restarting every 4 s afterwards. It should take about 100 ms. When it takes more than 500 ms the log has a second line `audio rate 44100: lock .. ms, bus .. ms, DAC .. ms, controls .. ms`: send both. The time is in the lock of the audio task, in the I2S bus, or in the DAC over I2C.
 
 ## AAC internet radio (new, not tried on a board)
 

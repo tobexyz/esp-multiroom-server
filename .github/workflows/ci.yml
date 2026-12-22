@@ -52,11 +52,12 @@ jobs:
       - name: PlatformIO
         run: pip install platformio
       - name: Build
-        run: pio run
+        run: pio run -e yb-esp32-s3-dac -e yb-esp32-s3-dac-bulk4096
       - uses: actions/upload-artifact@v6
         with:
           name: firmware-yb-esp32-s3-dac
           path: |
             .pio/build/yb-esp32-s3-dac/firmware.bin
+            .pio/build/yb-esp32-s3-dac-bulk4096/firmware.bin
             .pio/build/yb-esp32-s3-dac/bootloader.bin
             .pio/build/yb-esp32-s3-dac/partitions.bin
