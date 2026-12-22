@@ -67,6 +67,7 @@ Start with the server alone, then the speaker, then the visualizer: a problem is
   lines that the run before the restart logged. `reset:` says *CRASH (exception or abort)*, *interrupt watchdog*, *task watchdog*, *BROWNOUT* (the supply voltage fell: a weak USB port or cable, the DAC
   and the amplifier start) or *restart by the program*. **Send those lines.** A crash with `was: ... switch to 44100 Hz` points at the stack of the stream task (6 KB now, it was 4 KB; the log says
   `stream task: stack never used N bytes` when fewer than 2 KB are left), a BROWNOUT at the power.
+* **Seen (2026-12-22): `reset: CRASH (task watchdog)`**, about 9 s after a stream had started (the last lines before it were only DLNA polls): something kept the idle task from running for 5 s. The firmware now also logs `watchdog: core 0 runs X; core 1 runs Y;` after such a reset: the task on a core with a busy loop (or the heaviest load) is named there. **Send that line.**
 * The serial monitor (115200) prints the panic message with the address of the crash, if one is connected during it.
 
 ## AAC internet radio (new, not tried on a board)
