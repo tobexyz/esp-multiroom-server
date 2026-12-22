@@ -62,6 +62,26 @@ void configureKit() {
 
 }  // namespace
 
+// A failed allocation ends in abort() ("CRASH (exception or abort)" after the restart) without a word about the size: this logs it first (the line is kept over the restart, see the
+// log lines that begin with "was:"). The versions that must not abort (std::nothrow) return null.
+#include <cstdlib>
+#include <new>
+#include <esp_heap_caps.h>
+static void* checkedNew(size_t n) {
+    void* p = malloc(n ? n : 1);
+    if (p == nullptr) {
+        event_log::add("OUT OF MEMORY: new %u bytes; heap %uK blk %uK", (unsigned)n, (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
+                       (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024));
+        delay(50);  // the serial port gets the line out
+        abort();
+    }
+    return p;
+}
+void* operator new(size_t n) { return checkedNew(n); }
+void* operator new[](size_t n) { return checkedNew(n); }
+void* operator new(size_t n, const std::nothrow_t&) noexcept { return malloc(n ? n : 1); }
+void* operator new[](size_t n, const std::nothrow_t&) noexcept { return malloc(n ? n : 1); }
+
 // Arduino lets malloc() put only blocks of more than 4096 bytes in the PSRAM. A global limit of 1024 (MR_BULK_LIMIT=1024) freed 40 KB of the internal memory but the owner's board was
 // less stable with it than with 4096 (the second firmware of the CI, yb-esp32-s3-dac-bulk1024, has it), so the default is 4096 and the big buffers that are known (the buffers of
 // the stream to a player, PlayerFeed::kBulkBytes) are made a little bigger than 4096 bytes instead.

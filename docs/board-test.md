@@ -61,6 +61,15 @@ Start with the server alone, then the speaker, then the visualizer: a problem is
   and the chunks are the parts that moved): `late` and `underruns` must not grow. If something is wrong with the new limit, the CI artifact has a second firmware, `yb-esp32-s3-dac-bulk1024/firmware.bin`, with the global limit of 1024 (the first version of this fix): flash it and compare.
 * **A switch of the sample rate of the speaker** (`switch to 44100 Hz: ok (N ms)` in the log) took **40 seconds** on the first run with the new limit, with the audio late and the stream restarting every 4 s afterwards. It should take about 100 ms. When it takes more than 500 ms the log has a second line `audio rate 44100: lock .. ms, bus .. ms, DAC .. ms, controls .. ms`: send both. The time is in the lock of the audio task, in the I2S bus, or in the DAC over I2C. **Cause found (2026-12-22):** the second run showed `lock 2171 ms, bus 0 ms, DAC 186 ms`: the audio task holds the lock for a whole block and takes it again at once, so the task that changes the rate (a lower priority) got it only by chance. Fixed in the kit (the audio task waits a tick while a change is waiting); the line should now show `lock` below 20 ms, or not appear.
 
+## First readings of the `input ...` lines and a second crash (2026-12-22, default firmware, three players)
+
+* `input mp3: 59 KB/s in, decoding 58%, ...` while the buffer fills: the decoder is about 4 times faster than real time, so the CPU is not the limit. When the buffer is full (11.9 s) the input waits for room
+  and the *decoding* share is high only because the wait is counted in it. **The source stalled:** `0 KB/s in, waiting 98%` for 5 to 10 s (the buffer ran from 8.2 s down to 13 ms and the stream restarted).
+  Two suspects: the media server (it sends in bursts) and the device dropping packets when its internal memory is low (it fell to 14 to 23 KB at the moments when the speaker became ready; the Wi-Fi and
+  the TCP stack need internal memory for the packets). Test: the 1024 firmware (internal memory 76 to 100 KB) with the same song and the same media server; if the stalls stay, it is the source.
+* `reset: CRASH (exception or abort)` came 2 s after `heap 23K blk 7K`. A failed allocation ends in abort(); the firmware now logs `OUT OF MEMORY: new N bytes; heap .. blk ..` before it (it stays in the
+  `was:` lines after the restart). Send that line if it appears.
+
 ## "The audio came too late" every 4 s (seen 2026-12-22 on the 1024 firmware, 44.1 kHz stream from a DLNA media server)
 
 * The engine ran dry: the input supplied less audio than it played. Every 5 s while a stream plays the log now has `input mp3: 180 KB/s in, decoding 45%, waiting 30%, buffer 900 ms` (the kind of stream, the bytes read,
