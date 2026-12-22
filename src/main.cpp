@@ -1,6 +1,7 @@
 // esp-multiroom-server: a Sendspin server on an ESP32-S3 that takes its audio from the network.
 #include <Arduino.h>
 #include <ESPmDNS.h>
+#include <WiFi.h>
 
 #include "audio_out.h"
 #include "controller_server.h"
@@ -98,6 +99,13 @@ void setup() {
     Serial.println("esp-multiroom-server " FW_VERSION " on " + String(board::current().name()));
     configureKit();  // first: the store needs its namespace
     event_log::begin();
+    // the Wi-Fi of this device: when it drops or moves, the players and the source of the stream stall at the same moment (the reason numbers are those of esp_wifi_types.h: 2 auth
+    // expire, 4 assoc expire, 8 assoc leave, 15 4-way handshake timeout, 200 beacon timeout, 201 no AP found, 202 auth fail, 205 connection fail)
+    WiFi.onEvent([](arduino_event_id_t event, arduino_event_info_t info) {
+        if (event == ARDUINO_EVENT_WIFI_STA_DISCONNECTED) event_log::add("wifi: disconnected, reason %d, rssi %d", (int)info.wifi_sta_disconnected.reason, (int)info.wifi_sta_disconnected.rssi);
+        else if (event == ARDUINO_EVENT_WIFI_STA_CONNECTED) event_log::add("wifi: connected, channel %d", (int)info.wifi_sta_connected.channel);
+        else if (event == ARDUINO_EVENT_WIFI_STA_GOT_IP) event_log::add("wifi: got the address");
+    });
     state::init();
     clients::begin();
     stream::begin();

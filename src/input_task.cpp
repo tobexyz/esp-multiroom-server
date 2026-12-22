@@ -178,8 +178,8 @@ Outcome playOnce(const mr::Url& url, uint32_t generation, std::string& redirectT
         if (now - windowStart >= every && pipeline.formatKnown()) {
             uint64_t span = now - windowStart;
             size_t ringMs = (size_t)((uint64_t)stream::ring().size() * 1000 / ((uint64_t)pipeline.format().sampleRate * 4));
-            event_log::add("input %s: %u KB/s in, decoding %u%%, waiting %u%%, buffer %u ms", pipeline.kindName(), (unsigned)(windowBytes * 1000000 / span / 1024),
-                           (unsigned)(decodeUs * 100 / span), (unsigned)(waitUs * 100 / span), (unsigned)ringMs);
+            event_log::add("input %s: %u KB/s in, decoding %u%%, waiting %u%%, buffer %u ms, rssi %d", pipeline.kindName(), (unsigned)(windowBytes * 1000000 / span / 1024),
+                           (unsigned)(decodeUs * 100 / span), (unsigned)(waitUs * 100 / span), (unsigned)ringMs, (int)WiFi.RSSI());
             decodeUs = waitUs = windowBytes = 0;
             windowStart = now;
         }

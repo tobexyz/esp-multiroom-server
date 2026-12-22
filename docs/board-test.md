@@ -61,6 +61,16 @@ Start with the server alone, then the speaker, then the visualizer: a problem is
   and the chunks are the parts that moved): `late` and `underruns` must not grow. If something is wrong with the new limit, the CI artifact has a second firmware, `yb-esp32-s3-dac-bulk1024/firmware.bin`, with the global limit of 1024 (the first version of this fix): flash it and compare.
 * **A switch of the sample rate of the speaker** (`switch to 44100 Hz: ok (N ms)` in the log) took **40 seconds** on the first run with the new limit, with the audio late and the stream restarting every 4 s afterwards. It should take about 100 ms. When it takes more than 500 ms the log has a second line `audio rate 44100: lock .. ms, bus .. ms, DAC .. ms, controls .. ms`: send both. The time is in the lock of the audio task, in the I2S bus, or in the DAC over I2C. **Cause found (2026-12-22):** the second run showed `lock 2171 ms, bus 0 ms, DAC 186 ms`: the audio task holds the lock for a whole block and takes it again at once, so the task that changes the rate (a lower priority) got it only by chance. Fixed in the kit (the audio task waits a tick while a change is waiting); the line should now show `lock` below 20 ms, or not appear.
 
+## First boot-to-music log (2026-12-22, default firmware, three players): the players drop together
+
+* Both players (the phone and the speaker) log `connection ended (the player closed the connection)` **at the same second**, five times in 100 s (30, 49, 64, 79, 97 s), and are ready again 3 to 4 s later;
+  the stream restarts each time. The input shows `0 KB/s in, waiting 98%` for about 5 s around the same moments, so the source stalls too: something stops the **whole network traffic of the server**
+  every 15 to 20 s. Candidates: the Wi-Fi of the server (a drop, a move to the other access point, the reason code says which: the log now has `wifi: disconnected, reason N, rssi N`, `wifi: connected,
+  channel N`), the media server, the players' own Wi-Fi. The input lines now end with `rssi`. **Send the `wifi:` lines.**
+* The free internal memory is 12 to 20 KB right when a player connects or ends (`heap 15K blk 4K` at 33 s, `heap 12K blk 1K` at 98 s) and the restart (`CRASH (exception or abort)`, no `OUT OF MEMORY`
+  line, so not a failed `new`) came 5 s after `heap 16K blk 3K`: the Wi-Fi and TCP stack abort when they cannot get memory. The 1024 firmware kept 76 KB free in the one run that was made with it: **run
+  it with the same song and three players** and compare the lowest `heap` values in the log.
+
 ## First readings of the `input ...` lines and a second crash (2026-12-22, default firmware, three players)
 
 * `input mp3: 59 KB/s in, decoding 58%, ...` while the buffer fills: the decoder is about 4 times faster than real time, so the CPU is not the limit. When the buffer is full (11.9 s) the input waits for room
