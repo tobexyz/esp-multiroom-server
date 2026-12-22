@@ -49,6 +49,18 @@ public:
     /// The answer is a playlist (M3U or PLS): nothing is played; {@link #playlist()} names the streams (when the whole answer was read)
     bool isPlaylist() const { return kind_ == Playlist; }
     PlaylistResult playlist() const { return parsePlaylist(playlistText_); }
+    /// What the stream is, for the log: "wav", "pcm", "mp3", "aac", "flac", "list", or "?" while it is not known.
+    const char* kindName() const {
+        switch (kind_) {
+            case Wav: return "wav";
+            case Raw: return "pcm";
+            case Mp3: return "mp3";
+            case Aac: return "aac";
+            case Flac: return "flac";
+            case Playlist: return "list";
+            default: return "?";
+        }
+    }
     bool formatKnown() const { return formatKnown_; }
     const sp::PcmFormat& format() const { return format_; }
     const std::string& title() const { return icy_ ? icy_->title() : empty_; }

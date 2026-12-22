@@ -377,3 +377,23 @@ TEST(input_fails_with_a_message_when_the_heavy_hook_cannot_run_the_decoder) {
     CHECK(p.error().find("memory") != std::string::npos);
     CHECK_EQ(out, (size_t)0);
 }
+
+TEST(input_names_the_kind_of_the_stream_it_plays) {
+    struct Case {
+        const char* file;
+        const char* type;
+        const char* kind;
+    } cases[] = {{"tone_44100_stereo.aac", "audio/aac", "aac"},
+                 {"tone_44100_stereo.mp3", "audio/mpeg", "mp3"},
+                 {"tone_44100_stereo.flac", "audio/flac", "flac"},
+                 {"tone_44100_stereo.mp3", "", "mp3"}};
+    for (const Case& c : cases) {
+        mr::InputPipeline p;
+        p.setSink([](const uint8_t*, size_t) {});
+        std::string all = std::string("HTTP/1.1 200 OK\r\n") + (c.type[0] ? std::string("Content-Type: ") + c.type + "\r\n" : "") + "\r\n" + readFile(c.file);
+        p.feed((const uint8_t*)all.data(), all.size());
+        CHECK_EQ(std::string(p.kindName()), std::string(c.kind));
+    }
+    mr::InputPipeline none;
+    CHECK_EQ(std::string(none.kindName()), std::string("?"));
+}

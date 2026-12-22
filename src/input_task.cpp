@@ -4,6 +4,7 @@
 #include <cstring>
 #include <functional>
 #include <esp_heap_caps.h>
+#include <esp_timer.h>
 #include <WiFiClientSecure.h>
 
 #include "event_log.h"
@@ -166,7 +167,18 @@ Outcome playOnce(const mr::Url& url, uint32_t generation, std::string& redirectT
     uint32_t lastData = millis();
     bool playing = false;
     bool pausedHere = false;
+    // where the time goes while a stream plays, logged every 5 s: bytes read, the share of the time in the decoder and in waiting for data, how much audio is in the buffer
+    uint64_t decodeUs = 0, waitUs = 0, windowStart = esp_timer_get_time(), windowBytes = 0;
     while (stillWanted(generation)) {
+        uint64_t now = esp_timer_get_time();
+        if (now - windowStart >= 5000000 && pipeline.formatKnown()) {
+            uint64_t span = now - windowStart;
+            size_t ringMs = (size_t)((uint64_t)stream::ring().size() * 1000 / ((uint64_t)pipeline.format().sampleRate * 4));
+            event_log::add("input %s: %u KB/s in, decoding %u%%, waiting %u%%, buffer %u ms", pipeline.kindName(), (unsigned)(windowBytes * 1000000 / span / 1024),
+                           (unsigned)(decodeUs * 100 / span), (unsigned)(waitUs * 100 / span), (unsigned)ringMs);
+            decodeUs = waitUs = windowBytes = 0;
+            windowStart = now;
+        }
         if (gPaused) {  // not read: the connection stays open and the server waits; the players were told that the stream ended
             if (!pausedHere) {
                 pausedHere = true;
@@ -187,7 +199,10 @@ Outcome playOnce(const mr::Url& url, uint32_t generation, std::string& redirectT
             if (n > 0) {
                 lastData = millis();
                 bytes += (uint64_t)n;
+                uint64_t t0 = esp_timer_get_time();
                 pipeline.feed(buffer, (size_t)n);
+                decodeUs += (uint64_t)(esp_timer_get_time() - t0);
+                windowBytes += (uint64_t)n;
                 if (!pipeline.ok()) {
                     publish("error", pipeline.error());
                     event_log::add("input: %s", pipeline.error().c_str());
@@ -224,6 +239,7 @@ Outcome playOnce(const mr::Url& url, uint32_t generation, std::string& redirectT
                 return Failed;
             }
             vTaskDelay(pdMS_TO_TICKS(5));
+            waitUs += 5000;
         }
     }
     if (stillWanted(generation) && pipeline.ok()) pipeline.finish();  // the last FLAC frame

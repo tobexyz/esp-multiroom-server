@@ -61,6 +61,13 @@ Start with the server alone, then the speaker, then the visualizer: a problem is
   and the chunks are the parts that moved): `late` and `underruns` must not grow. If something is wrong with the new limit, the CI artifact has a second firmware, `yb-esp32-s3-dac-bulk1024/firmware.bin`, with the global limit of 1024 (the first version of this fix): flash it and compare.
 * **A switch of the sample rate of the speaker** (`switch to 44100 Hz: ok (N ms)` in the log) took **40 seconds** on the first run with the new limit, with the audio late and the stream restarting every 4 s afterwards. It should take about 100 ms. When it takes more than 500 ms the log has a second line `audio rate 44100: lock .. ms, bus .. ms, DAC .. ms, controls .. ms`: send both. The time is in the lock of the audio task, in the I2S bus, or in the DAC over I2C. **Cause found (2026-12-22):** the second run showed `lock 2171 ms, bus 0 ms, DAC 186 ms`: the audio task holds the lock for a whole block and takes it again at once, so the task that changes the rate (a lower priority) got it only by chance. Fixed in the kit (the audio task waits a tick while a change is waiting); the line should now show `lock` below 20 ms, or not appear.
 
+## "The audio came too late" every 4 s (seen 2026-12-22 on the 1024 firmware, 44.1 kHz stream from a DLNA media server)
+
+* The engine ran dry: the input supplied less audio than it played. Every 5 s while a stream plays the log now has `input mp3: 180 KB/s in, decoding 45%, waiting 30%, buffer 900 ms` (the kind of stream, the bytes read,
+  the share of the time in the decoder and in waiting for data, the audio in the buffer). **Reading it:** *waiting* high and *buffer* low = the network or the media server is too slow;
+  *decoding* near 100 % = the CPU is the limit (the decoder, or other tasks taking the core); both low and the buffer low = the input is blocked somewhere else. Send two or three of these lines, with the
+  default firmware and with the 1024 one.
+
 ## https stations fail after some minutes (seen 2026-12-22, uptime 10 min: free 45 KB, largest block 7 KB)
 
 * The free internal memory is not the whole story: the **largest block** was 7 KB (30 to 50 KB when idle at the start), so the TLS connection fails (`UNKNOWN ERROR CODE (0080)`) although 45 KB are free. The
