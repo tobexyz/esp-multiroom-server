@@ -240,6 +240,9 @@ void followInput() {
 WiFiUDP gUdp;
 bool gJoined = false;
 uint32_t gLastAlive = 0;
+// set when the station got an address again (after a loss of the Wi-Fi or a move to another access point): the multicast group is joined again, because the membership of the group may be
+// gone with the old connection and the searches of the control points (YAACC) then do not arrive; the device is announced again as well
+volatile bool gRejoin = false;
 
 struct Reply {
     uint32_t due;
@@ -269,6 +272,15 @@ void announce(bool alive) {
 
 void ssdpStep(bool on) {
     bool network = WiFi.status() == WL_CONNECTED && !wifi_manager::accessPointActive();
+    if (gRejoin) {
+        gRejoin = false;
+        if (gJoined) {
+            gUdp.stop();
+            gJoined = false;
+            gAnnounced = false;
+            gReplies.clear();
+        }
+    }
     if (!on || !network) {
         if (gJoined) {
             if (gAnnounced && network) announce(false);  // byebye
@@ -284,7 +296,7 @@ void ssdpStep(bool on) {
         gJoined = true;
         gLastAlive = 0;
     }
-    if (gLastAlive == 0 || millis() - gLastAlive > 900000) {
+    if (gLastAlive == 0 || millis() - gLastAlive > 300000) {
         gLastAlive = millis() | 1;
         announce(true);
         event_log::add("dlna: announced %s", location().c_str());
@@ -337,6 +349,7 @@ void begin() {
     memset(priv, 0, sizeof(priv));
     gUuid = "uuid:" + mr::deviceUuid(pub);
     gSubs.setRandom([] { return esp_random(); });
+    WiFi.onEvent([](arduino_event_id_t, arduino_event_info_t) { gRejoin = true; }, ARDUINO_EVENT_WIFI_STA_GOT_IP);
     WebServer& server = web_core::server();
     static const char* headers[] = {"SOAPACTION", "CALLBACK", "NT", "TIMEOUT", "SID"};
     server.collectHeaders(headers, 5);
