@@ -164,3 +164,12 @@ player's buffer is full the link offered the same chunk every 2 ms and copied it
 `link busy N% of the time (chunks N%, rest N%), N loops/s` every 10 s while the link is above 30 %: it says whether the time goes into the chunks (copy, FLAC, encryption, send) or elsewhere.
 On the speaker the same round showed `queued 0 ms` for 20 s with 129 KB/s arriving (less than real time for FLAC at 192 KB/s PCM): the server did not deliver in time, the speaker had no fault.
 
+
+## Round 14: the link took 16 ms for each chunk of 20 ms, and why
+
+The `link busy` line of the last build said: 99 % busy, 97 % of it in the chunks, 6 loops per second (8 chunks in a loop: just the real time). So the link was at the limit with one player. The
+instruction count of the chain on the computer (callgrind, the same path as the link: FLAC encode, frame, encrypt, tag) put the **Poly1305 tag** first: the core computed it with 17 limbs of 8 bits (the code
+of TweetNaCl), 289 multiplications for each 16 bytes, about 100 instructions for each byte of audio: more than the FLAC encoder, the encryption and the framing together. The core has the version with 5 limbs of
+26 bits now (12 times fewer instructions for the tag; tested against the RFC vector and against the old code for every length and for messages of all bits set; the server pins the core commit `3acd473`).
+What is left per chunk, in instructions on the computer: the encryption (ChaCha, ~70 000), the tag (~30 000) and, with FLAC on, the encoder (~400 000: it tries four stereo codings with five predictors each).
+If the link is still above 60 % with FLAC on, the encoder gets cheaper next (the choice of the coding from a few samples, the work done once for each signal) or FLAC becomes off by default.
