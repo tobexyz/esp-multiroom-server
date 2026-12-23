@@ -65,8 +65,8 @@ Start with the server alone, then the speaker, then the visualizer: a problem is
 
 * `web loop: waited up to 2 to 6 s for the CPU in 10 s` (the web page and everything on the loop task starve), `stream task: busy 36 to 58 %` (the longest step 14 to 72 ms, a step should be a few ms),
   the decoder at about 1 times real time with 85 to 90 % of the wall time in it (it ran 4 times real time when nothing else was going on): the two cores are full. **Lowest free internal memory since the
-  start: 304 bytes** (a restart `CRASH (exception or abort)` follows): when the tasks are starved the Wi-Fi and TCP buffers pile up in the internal memory until it is gone. One restart was `restart by the program`
-  after `wifi: disconnected, reason 8` (the device left its access point and moved to the other one, then the program restarted itself).
+  start: 304 bytes** (a restart `CRASH (exception or abort)` follows): when the tasks are starved the Wi-Fi and TCP buffers pile up in the internal memory until it is gone. A `restart by the program` after `wifi: disconnected, reason 8` is a restart that was asked for
+  (the web page, or the BOOT button): the Wi-Fi leaves the access point when the chip restarts. The only `ESP.restart()` calls are in the kit (`restartSoon()` after a setting or an update, and BOOT held for 10 s); nothing restarts itself on a lost connection.
 * The analysis for the displays is the first suspect for the stream task (its work area is in the PSRAM, which is slower than the internal memory). **New switch: "Visualizer for displays"** (Stream tab,
   `visualizer` in the settings, on by default). **Test matrix** (reconnect the displays or restart after changing it; look at `web loop`, `stream task`, `lowest since start` after 3 minutes of play):
   FLAC on/visualizer on (as before), FLAC on/visualizer off, FLAC off/visualizer on, FLAC off/visualizer off.
