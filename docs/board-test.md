@@ -79,6 +79,13 @@ Start with the server alone, then the speaker, then the visualizer: a problem is
 * The stacks are the biggest users of the internal memory (about 100 KB): input 24 KB, links 10 KB each (was 16, then 12; 7 KB used), a task of 12 KB for each controller connection (was 16 KB; the line
   `controller ended` says how much of it was never used), stream 6 KB, players 6 KB.
 
+## The restart while the phone plays (2026-12-22, 9 min uptime, lowest free internal memory since start 176 bytes)
+
+* `reset: CRASH (exception or abort)` 3.5 s after `android_...: ready (YAACC); heap 53K`, with no `OUT OF MEMORY` line (so not a failed `new` of this firmware) and the lowest free internal memory since the start at **176 bytes**: the memory
+  runs out for a moment and something else aborts. The log now starts, after a restart, with `alloc failed: N bytes, caps 0x.., by <function> (N failed so far)`: the last allocation that failed in the whole device (the Wi-Fi,
+  the TCP stack and the libraries too) and who asked for it. **Send that line.**
+* What was seen before it: the players were added, removed and reconnected several times in the minute before (`left the group`, `joined the group`); each new player id makes a task that is never freed.
+
 ## First boot-to-music log (2026-12-22, default firmware, three players): the players drop together
 
 * Both players (the phone and the speaker) log `connection ended (the player closed the connection)` **at the same second**, five times in 100 s (30, 49, 64, 79, 97 s), and are ready again 3 to 4 s later;
