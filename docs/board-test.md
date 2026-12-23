@@ -198,3 +198,12 @@ and `reset: CRASH`. Three things changed: (1) the controllers are served by one 
 pieces, a block of 12 KB was hard to find; now one controller at a time, the next waits), (2) the work buffers of the FLAC encoder are in the PSRAM (11.5 KB less for each player with FLAC), (3) a line
 `stacks never used (bytes): loopTask N stream N ...` at 100 s and every 10 minutes after: what no task uses can be taken from the stacks next. The stream start takes about 50 KB of the internal memory
 (93 KB free before, 41 KB after the start in this log): the next step is to find out where, with `heap` numbers in the start lines.
+
+## Round 18: without the visualizer the server has room; the visualizer costs most of it
+
+Speaker (FLAC) and phone, no display: both cores at 83 to 87 % with 14 to 17 % idle, the input buffer at 4.6 s, `web loop` waits of 300 to 900 ms, 58 KB of free internal memory, lowest since start 5036 bytes.
+With the display the same server ran at 98 to 100 %, the web loop waited 2 to 4 s, 36 to 41 KB of free memory, lowest 368 bytes, and the analysis dropped two thirds of its chunks. So the display costs
+about 15 % of each core and 20 KB of the internal memory. The analysis (callgrind, per frame of 20 ms): the transform about 400 000 instructions, the filters and sums 110 000. And in the loops over
+the samples and over the window the position in the ring was found with a 64 bit modulo for each sample: on the chip that is a call of a library function (about 100 to 200 cycles), 960 times for a
+chunk and 2048 times for a window, perhaps 3 ms of each frame. Now one division for a chunk and one for a window (tests: the values do not depend on how the audio is cut into chunks; a young stream is
+analysed like a stream with silent frames before it). The display's own *Updates per second* (10 to 50 on its page) halves the work at 25.
