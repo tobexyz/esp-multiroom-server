@@ -99,6 +99,8 @@ PlayerFeed::Stats PlayerFeed::stats() {
     s.codec = codec_;
     s.encoded = encoded_;
     s.copies = copies_;
+    s.copyMicros = copyUs_;
+    s.encodeMicros = encodeUs_;
     return s;
 }
 
@@ -191,7 +193,9 @@ void PlayerFeed::step(sp::ServerSession& session, int64_t nowMicros) {
             if (item == nullptr) break;
             ts = item->timestamp;
             if (!haveCopy_ || copyTs_ != ts || copyLen_ != item->length) {  // the chunk that waited for room in the player's buffer is still in copy_: not copied again at every step
+                int64_t t0 = timer_ != nullptr ? timer_() : 0;
                 copy.assign(item->data, item->data + item->length);
+                if (timer_ != nullptr) copyUs_ += (uint64_t)(timer_() - t0);
                 copyTs_ = ts;
                 copyLen_ = item->length;
                 haveCopy_ = true;
@@ -211,10 +215,13 @@ void PlayerFeed::step(sp::ServerSession& session, int64_t nowMicros) {
             // a chunk that the player's buffer did not take yet keeps its frame (and its number) for the next step
             if (!haveFrame_ || frameTs_ != ts) {
                 size_t frameBytes = (size_t)format.frameBytes();
+                int64_t t0 = timer_ != nullptr ? timer_() : 0;
                 samples_.resize(copy.size() / 2);
                 memcpy(samples_.data(), copy.data(), samples_.size() * 2);
                 frame_.clear();
-                if (copy.size() % frameBytes != 0 || encoder_->encode(samples_.data(), (int)(copy.size() / frameBytes), frame_) == 0) {
+                bool encoded = copy.size() % frameBytes == 0 && encoder_->encode(samples_.data(), (int)(copy.size() / frameBytes), frame_) != 0;
+                if (timer_ != nullptr) encodeUs_ += (uint64_t)(timer_() - t0);
+                if (!encoded) {
                     Hold g(lock_);  // not a chunk of whole frames: it cannot be played, the next one can
                     queue_.pop();
                     haveCopy_ = false;

@@ -38,6 +38,8 @@ public:
         uint32_t encoded = 0;   // FLAC frames made (a chunk that the player's buffer takes later is encoded once)
         std::string codec;      // what the stream to this player is: "flac" or "pcm" (empty: no stream yet)
         uint32_t copies = 0;    // chunks copied out of the queue (a chunk that the player's buffer takes later is copied once)
+        uint64_t copyMicros = 0;    // the time spent in the copies and in the FLAC encoder, when a timer is set (see setTimer)
+        uint64_t encodeMicros = 0;
     };
 
     PlayerFeed(ChunkQueue& queue, FeedLock& lock) : queue_(queue), lock_(lock) { copy_.reserve(kBulkBytes); }
@@ -71,6 +73,9 @@ public:
     /// that can still be played (the ones that wait are sent as far as the player's buffer takes them).
     void step(sp::ServerSession& session, int64_t nowMicros);
 
+    /// A clock in microseconds for the measurement of where the time of a step goes (the copies and the FLAC encoder); without it nothing is measured.
+    void setTimer(int64_t (*nowMicros)()) { timer_ = nowMicros; }
+
     Stats stats();
 
 private:
@@ -94,6 +99,8 @@ private:
     uint32_t late_ = 0;
     uint32_t encoded_ = 0;
     uint32_t copies_ = 0;
+    uint64_t copyUs_ = 0, encodeUs_ = 0;
+    int64_t (*timer_)() = nullptr;
     std::string error_;
     bool flacAllowed_ = true;
     std::string codec_;

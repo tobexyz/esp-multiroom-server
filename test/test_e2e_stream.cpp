@@ -527,6 +527,30 @@ TEST(e2e_a_player_that_is_too_slow_gets_each_chunk_it_receives_with_the_audio_th
     }
 }
 
+int64_t gFakeClock = 0;
+int64_t fakeTimer() { return gFakeClock += 100; }  // every reading is 100 us later
+
+TEST(e2e_the_feed_measures_the_time_of_the_copies_and_of_the_encoder_only_with_a_timer) {
+    for (int mode = 0; mode < 3; mode++) {  // 0: flac with a timer, 1: pcm with a timer, 2: flac without a timer
+        Rig r;
+        Peer& p = r.add(1024 * 1024, 24, mode != 1);
+        if (mode != 2) p.feed.setTimer(&fakeTimer);
+        r.engine.setFormat(k48);
+        r.write(ramp(48000));
+        r.tick(300);
+        mr::PlayerFeed::Stats st = p.feed.stats();
+        CHECK(st.chunks > 10);
+        if (mode == 2) {
+            CHECK_EQ(st.copyMicros, (uint64_t)0);
+            CHECK_EQ(st.encodeMicros, (uint64_t)0);
+        } else {
+            CHECK_EQ(st.copyMicros, (uint64_t)st.copies * 100);  // one copy: two readings, 100 us apart
+            if (mode == 0) CHECK_EQ(st.encodeMicros, (uint64_t)st.encoded * 100);
+            else CHECK_EQ(st.encodeMicros, (uint64_t)0);
+        }
+    }
+}
+
 TEST(e2e_a_flac_player_with_a_small_buffer_gets_each_chunk_encoded_once_however_often_it_is_offered) {
     Rig r;
     Peer& p = r.add(3 * (3840 + 13), 24, true);  // room for a few chunks only: the feed offers the same chunk again and again

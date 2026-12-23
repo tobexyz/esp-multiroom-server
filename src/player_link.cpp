@@ -208,7 +208,9 @@ bool PlayerLink::serve(WiFiClient& client) {
     uint32_t lastPublish = 0;
     bool announced = false;
     bool vizAdded = false;
-    uint64_t windowStart = esp_timer_get_time(), stepUs = 0, sleepUs = 0, loops = 0;  // where this task spends its time: logged every 10 s when it is much
+    feed_->setTimer([]() -> int64_t { return esp_timer_get_time(); });
+    mr::PlayerFeed::Stats before = feed_->stats();
+    uint64_t windowStart = esp_timer_get_time(), stepUs = 0, sleepUs = 0, loops = 0, writeUs = 0;  // where this task spends its time: logged every 10 s when it is much
     while (!ended && client.connected() && !hooks.failed() && enabled_) {
         int avail = client.available();
         if (avail > 0) {
@@ -295,9 +297,16 @@ bool PlayerLink::serve(WiFiClient& client) {
         if (now - windowStart >= 10000000) {
             uint64_t span = now - windowStart;
             unsigned busy = (unsigned)(100 - sleepUs * 100 / span);
-            unsigned chunkShare = (unsigned)(stepUs * 100 / span);
-            if (chunkShare > busy) chunkShare = busy;
-            if (busy >= 30) event_log::add("%s: link busy %u%% of the time (chunks %u%%, rest %u%%), %u loops/s", id_.c_str(), busy, chunkShare, busy - chunkShare, (unsigned)(loops * 1000000 / span));
+            mr::PlayerFeed::Stats nowStats = feed_->stats();
+            writeUs += hooks.takeWriteMicros();
+            unsigned copy = (unsigned)((nowStats.copyMicros - before.copyMicros) * 100 / span);
+            unsigned flac = (unsigned)((nowStats.encodeMicros - before.encodeMicros) * 100 / span);
+            unsigned write = (unsigned)(writeUs * 100 / span);
+            unsigned chunks = (unsigned)(stepUs * 100 / span);
+            unsigned sign = chunks > copy + flac + write ? chunks - copy - flac - write : 0;  // framing, the encryption and the tag, the other work of the step
+            if (busy >= 30) event_log::add("%s: link %u%% (copy %u, flac %u, write %u, sign %u, rest %u) %u/s", id_.c_str(), busy, copy, flac, write, sign, busy > chunks ? busy - chunks : 0, (unsigned)(loops * 1000000 / span));
+            before = nowStats;
+            writeUs = 0;
             windowStart = now;
             stepUs = sleepUs = loops = 0;
         }

@@ -32,13 +32,21 @@ public:
     }
     void writeRaw(const std::string& text) { write(std::vector<uint8_t>(text.begin(), text.end())); }
     bool failed() const { return failed_; }
+    /// The time spent in the writes to the socket since the last call (for the measurement of a link).
+    uint64_t takeWriteMicros() {
+        uint64_t us = writeUs_;
+        writeUs_ = 0;
+        return us;
+    }
 
 private:
     void write(const std::vector<uint8_t>& bytes) {
         size_t off = 0;
         uint32_t started = millis();
         while (off < bytes.size() && !failed_) {
+            uint64_t w0 = (uint64_t)esp_timer_get_time();
             size_t n = client_.write(bytes.data() + off, bytes.size() - off);
+            writeUs_ += (uint64_t)esp_timer_get_time() - w0;
             if (n == 0) {
                 if (millis() - started > 2000 || !client_.connected()) failed_ = true;  // the other side does not read
                 delay(2);
@@ -50,6 +58,7 @@ private:
     WiFiClient& client_;
     bool masked_;
     bool failed_;
+    uint64_t writeUs_ = 0;
 };
 
 /// Reads an HTTP head (a request or a response) up to the blank line. @return false on a timeout, a closed socket or too long a head; {@code rest} holds the bytes after it
