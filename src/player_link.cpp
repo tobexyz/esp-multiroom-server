@@ -208,6 +208,7 @@ bool PlayerLink::serve(WiFiClient& client) {
     uint32_t lastPublish = 0;
     bool announced = false;
     bool vizAdded = false;
+    uint64_t windowStart = esp_timer_get_time(), stepUs = 0, sleepUs = 0, loops = 0;  // where this task spends its time: logged every 10 s when it is much
     while (!ended && client.connected() && !hooks.failed() && enabled_) {
         int avail = client.available();
         if (avail > 0) {
@@ -246,7 +247,9 @@ bool PlayerLink::serve(WiFiClient& client) {
             }
             if (session.client().hasPlayer) {
                 feed_->setFlac(state::flacEnabled());
-                feed_->step(session, esp_timer_get_time());  // the volume and mute, the commands of the stream, the chunks
+                uint64_t t0 = esp_timer_get_time();
+                feed_->step(session, (int64_t)t0);  // the volume and mute, the commands of the stream, the chunks
+                stepUs += (uint64_t)esp_timer_get_time() - t0;
             }
             if (session.visualizerActive()) {
                 if (!vizAdded) {
@@ -284,7 +287,20 @@ bool PlayerLink::serve(WiFiClient& client) {
             }
             live.update(session);
         }
+        uint64_t s0 = esp_timer_get_time();
         delay(2);
+        uint64_t now = esp_timer_get_time();
+        sleepUs += now - s0;
+        loops++;
+        if (now - windowStart >= 10000000) {
+            uint64_t span = now - windowStart;
+            unsigned busy = (unsigned)(100 - sleepUs * 100 / span);
+            unsigned chunkShare = (unsigned)(stepUs * 100 / span);
+            if (chunkShare > busy) chunkShare = busy;
+            if (busy >= 30) event_log::add("%s: link busy %u%% of the time (chunks %u%%, rest %u%%), %u loops/s", id_.c_str(), busy, chunkShare, busy - chunkShare, (unsigned)(loops * 1000000 / span));
+            windowStart = now;
+            stepUs = sleepUs = loops = 0;
+        }
     }
     std::string why = session.closed() ? session.closeReason() : (!client.connected() ? "the player closed the connection" : hooks.failed() ? "the player does not read" : "left the group");
     if (!good && session.closed() && session.closeReason() == "no role to serve") {

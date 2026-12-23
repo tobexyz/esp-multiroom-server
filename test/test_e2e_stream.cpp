@@ -490,6 +490,43 @@ TEST(e2e_flac_at_44100_hz_with_blocks_of_882_frames_arrives_intact) {
     CHECK(p.sink.all() == ramp(44100));
 }
 
+TEST(e2e_a_pcm_player_with_a_small_buffer_gets_each_chunk_copied_once_however_often_it_is_offered) {
+    Rig r;
+    Peer& p = r.add(3 * (3840 + 13));  // room for three chunks: the feed offers the one that waits again at every step
+    r.engine.setFormat(k48);
+    std::vector<uint8_t> audio = ramp(48000);
+    r.write(audio);
+    r.tick(500);
+    CHECK(p.server->stats().refused > 0);
+    mr::PlayerFeed::Stats st = p.feed.stats();
+    CHECK(st.chunks > 5);
+    CHECK(st.copies <= st.chunks + st.late + 1);  // the one that waits for room is copied already
+    std::vector<uint8_t> got = p.sink.all();  // and what arrives is what the queue held, in order
+    CHECK(got.size() >= 3840 * 5);
+    for (size_t i = 0; i + 4 <= got.size() && i < 3840 * 5; i += 4) CHECK(got[i] == audio[i]);
+}
+
+TEST(e2e_a_player_that_is_too_slow_gets_each_chunk_it_receives_with_the_audio_that_belongs_to_its_time) {
+    Rig r;
+    Peer& slow = r.add(2 * (3840 + 13), 4);  // a queue of four slots: it drops the oldest while the front chunk waits for room
+    Peer& fast = r.add();
+    r.engine.setFormat(k48);
+    std::vector<uint8_t> audio = ramp(48000 * 3);
+    r.write(audio);
+    r.tick(1500);
+    CHECK(fast.sink.chunks.size() > 10);
+    int64_t base = fast.sink.chunks[0].timestamp;
+    CHECK(slow.sink.chunks.size() > 3);
+    CHECK(slow.sink.chunks.size() < fast.sink.chunks.size());
+    CHECK(slow.feed.stats().dropped > 0);  // the queue of the slow one dropped chunks: the chunk at its front changed while it waited
+    for (const Sink::Chunk& c : slow.sink.chunks) {
+        size_t index = (size_t)((c.timestamp - base) / 20000);
+        CHECK((c.timestamp - base) % 20000 == 0);
+        CHECK(index * 3840 + c.data.size() <= audio.size());
+        CHECK(std::equal(c.data.begin(), c.data.end(), audio.begin() + index * 3840));
+    }
+}
+
 TEST(e2e_a_flac_player_with_a_small_buffer_gets_each_chunk_encoded_once_however_often_it_is_offered) {
     Rig r;
     Peer& p = r.add(3 * (3840 + 13), 24, true);  // room for a few chunks only: the feed offers the same chunk again and again

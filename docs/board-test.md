@@ -155,3 +155,12 @@ The build `302be8f` did not start on the board: it panicked at once with "Cache 
 was the hook that the tick interrupt called to note the running task: the tick interrupt also runs while the flash is written, and the hook was in flash. Putting it in IRAM (`40fd0ac`) was a guess that the
 serial output could not confirm, so the interrupt hook is gone: two small tasks now note, every 1 to 3 ms, which task runs on the other core (`cpuprof0`, `cpuprof1`). Nothing of this runs in an interrupt.
 If the board still does not start, the serial output (`pio device monitor`) with the `Backtrace:` line is what is needed; the firmware of commit `5ef2df1` is the last one that is known to start.
+
+## Round 13: the link task takes most of a core (one player, FLAC on)
+
+The log with the working `cpu:` lines (one player, FLAC on, nothing else) says `cpu: core 1 83%: link 76%, IDLE1 19%` and `core 0 68%: IDLE0 36%, link 18%, input 17%, wifi 11%`: the task of the link
+to the player (about 85 % of a core in all) takes the most, far more than the encoding of FLAC should (on the computer the encoder needs 0.28 % of the real time for 48 kHz stereo). Two changes: (1) while the
+player's buffer is full the link offered the same chunk every 2 ms and copied it out of the queue again each time (3.8 KB, in PSRAM); it is copied once now (`copies` in the stats, tested); (2) a log line
+`link busy N% of the time (chunks N%, rest N%), N loops/s` every 10 s while the link is above 30 %: it says whether the time goes into the chunks (copy, FLAC, encryption, send) or elsewhere.
+On the speaker the same round showed `queued 0 ms` for 20 s with 129 KB/s arriving (less than real time for FLAC at 192 KB/s PCM): the server did not deliver in time, the speaker had no fault.
+

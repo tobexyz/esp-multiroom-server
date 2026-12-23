@@ -44,6 +44,7 @@ void PlayerFeed::connectionEnded() {
     ready_ = false;
     codec_.clear();
     queue_.clear();
+    haveCopy_ = false;
 }
 
 bool PlayerFeed::onStart(const sp::PcmFormat& format) {
@@ -97,6 +98,7 @@ PlayerFeed::Stats PlayerFeed::stats() {
     s.error = error_;
     s.codec = codec_;
     s.encoded = encoded_;
+    s.copies = copies_;
     return s;
 }
 
@@ -108,6 +110,7 @@ bool PlayerFeed::beginStream(sp::ServerSession& session, const sp::PcmFormat& fo
     }
     flacStream_ = false;
     haveFrame_ = false;
+    haveCopy_ = false;
     if (chooseCodec(session.client().formats, format, allowed) == "flac") {
         sp::OfferedFormat flac{"flac", format};
         // a block is at most what a slot of the queue holds
@@ -187,11 +190,18 @@ void PlayerFeed::step(sp::ServerSession& session, int64_t nowMicros) {
             const ChunkQueue::Item* item = queue_.front();
             if (item == nullptr) break;
             ts = item->timestamp;
-            copy.assign(item->data, item->data + item->length);
+            if (!haveCopy_ || copyTs_ != ts || copyLen_ != item->length) {  // the chunk that waited for room in the player's buffer is still in copy_: not copied again at every step
+                copy.assign(item->data, item->data + item->length);
+                copyTs_ = ts;
+                copyLen_ = item->length;
+                haveCopy_ = true;
+                copies_++;
+            }
         }
         if (!session.streaming() || ts <= nowMicros) {  // too late to play
             Hold g(lock_);
             queue_.pop();
+            haveCopy_ = false;
             if (session.streaming()) late_++;
             continue;
         }
@@ -207,6 +217,7 @@ void PlayerFeed::step(sp::ServerSession& session, int64_t nowMicros) {
                 if (copy.size() % frameBytes != 0 || encoder_->encode(samples_.data(), (int)(copy.size() / frameBytes), frame_) == 0) {
                     Hold g(lock_);  // not a chunk of whole frames: it cannot be played, the next one can
                     queue_.pop();
+                    haveCopy_ = false;
                     continue;
                 }
                 frameTs_ = ts;
@@ -219,6 +230,7 @@ void PlayerFeed::step(sp::ServerSession& session, int64_t nowMicros) {
         }
         if (!session.sendChunk(ts, payload, payloadLen)) break;  // the player's buffer is full: again in a moment
         haveFrame_ = false;
+        haveCopy_ = false;
         Hold g(lock_);
         queue_.pop();
         chunks_++;

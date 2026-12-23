@@ -37,6 +37,7 @@ public:
         std::string error;      // why the player does not take the stream (empty: it does)
         uint32_t encoded = 0;   // FLAC frames made (a chunk that the player's buffer takes later is encoded once)
         std::string codec;      // what the stream to this player is: "flac" or "pcm" (empty: no stream yet)
+        uint32_t copies = 0;    // chunks copied out of the queue (a chunk that the player's buffer takes later is copied once)
     };
 
     PlayerFeed(ChunkQueue& queue, FeedLock& lock) : queue_(queue), lock_(lock) { copy_.reserve(kBulkBytes); }
@@ -92,6 +93,7 @@ private:
     uint32_t chunks_ = 0;
     uint32_t late_ = 0;
     uint32_t encoded_ = 0;
+    uint32_t copies_ = 0;
     std::string error_;
     bool flacAllowed_ = true;
     std::string codec_;
@@ -99,6 +101,9 @@ private:
     std::unique_ptr<sp::FlacEncoder> encoder_;  // made once and kept (its buffers are allocated once: no churn of the heap at every start of a stream)
     bool flacStream_ = false;                   // the stream that runs is FLAC
     std::vector<uint8_t> copy_;                 // the chunk that is offered, kept between the steps
+    int64_t copyTs_ = 0;
+    bool haveCopy_ = false;  // copy_ holds the chunk of the queue's front with the timestamp copyTs_ (and the length copyLen_)
+    size_t copyLen_ = 0;
     std::vector<int16_t> samples_;
     std::vector<uint8_t> frame_;
     int64_t frameTs_ = 0;
