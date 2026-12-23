@@ -1,6 +1,7 @@
 #include "cpu_load.h"
 
 #include <Arduino.h>
+#include <esp_attr.h>
 #include <esp_freertos_hooks.h>
 #include <esp_timer.h>
 
@@ -35,12 +36,12 @@ bool idle0() { return idle(0); }
 bool idle1() { return idle(1); }
 
 /// Every tick: which task was running on this core.
-void tick(int core) {
+void IRAM_ATTR tick(int core) {
     TaskHandle_t t = xTaskGetCurrentTaskHandle();
     gProfile[core].sample(t, pcTaskGetName(t));
 }
-void tick0() { tick(0); }
-void tick1() { tick(1); }
+void IRAM_ATTR tick0() { tick(0); }
+void IRAM_ATTR tick1() { tick(1); }
 }  // namespace
 
 void begin() {

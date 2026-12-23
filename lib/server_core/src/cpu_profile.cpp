@@ -5,7 +5,7 @@
 
 namespace mr {
 
-void CpuProfile::sample(const void* id, const char* name) {
+void MR_ISR_CODE CpuProfile::sample(const void* id, const char* name) {
     int n = used_;
     for (int i = 0; i < n; i++) {
         if (slots_[i].id == id) {
@@ -19,8 +19,10 @@ void CpuProfile::sample(const void* id, const char* name) {
     }
     Slot& s = slots_[n];
     s.id = id;
-    strncpy(s.name, name != nullptr ? name : "?", kNameBytes - 1);
-    s.name[kNameBytes - 1] = 0;
+    const char* from = name != nullptr ? name : "?";
+    int k = 0;
+    for (; k < kNameBytes - 1 && from[k] != 0; k++) s.name[k] = from[k];
+    s.name[k] = 0;
     s.count = 1;
     used_ = n + 1;
 }

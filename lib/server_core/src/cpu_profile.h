@@ -4,6 +4,17 @@
 #include <cstddef>
 #include <cstdint>
 
+// sample() runs in the tick interrupt, which also runs while the flash is being written (the cache is off then): on the chip it must be in IRAM, on the computer the mark is empty.
+#if defined(__has_include)
+#if __has_include("esp_attr.h")
+#include "esp_attr.h"
+#define MR_ISR_CODE IRAM_ATTR
+#endif
+#endif
+#ifndef MR_ISR_CODE
+#define MR_ISR_CODE
+#endif
+
 namespace mr {
 
 class CpuProfile {
@@ -12,7 +23,7 @@ public:
     static constexpr int kNameBytes = 16;
 
     /// One sample: the task `id` (its handle) is running. The name is kept at the first sample of an id.
-    void sample(const void* id, const char* name);
+    void MR_ISR_CODE sample(const void* id, const char* name);
 
     /// Writes "name N%, name N%" for the (at most) n tasks with the most samples since the last call, each at least minPercent, busiest first, and starts counting again. An entry that does not fit
     /// whole is left out. Returns the number of samples that were taken.
