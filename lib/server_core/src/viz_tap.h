@@ -15,6 +15,11 @@
 
 namespace mr {
 
+// Two ways to run: inline (the default: onChunk analyses the chunk and makes the frames, under the lock, in the task of the engine) and queued (enableQueue: onChunk only copies
+// the chunk into a queue and a worker, a task of a low priority that calls pump() in a loop, does the rest without holding the lock). The analysis takes a large part of a core
+// on the device and must not take the time of the audio: queued, a busy device delays the displays, not the stream; a worker that is too far behind loses the oldest chunks
+// (the history starts again, no clear is sent).
+
 /// Where the memory of the analysis comes from.
 class VizMemory {
 public:
@@ -39,6 +44,13 @@ public:
     /// The chunks that were analysed (tests, the stream report).
     uint32_t analysed() const { return analysed_; }
 
+    /// Switches to the queued mode with {@code slots} chunks of room. Call before the first stream, from one task.
+    void enableQueue(size_t slots);
+    /// Queued mode: analyses the oldest chunk in the queue and sends the frames, without the lock. @return false if the queue was empty. Call from the worker only.
+    bool pump();
+    /// Chunks thrown away because the worker was behind (queued mode).
+    uint32_t dropped() const { return dropped_; }
+
     // ChunkMember: called from the task of the engine
     bool onStart(const sp::PcmFormat& format) override;
     void onChunk(int64_t timestampMicros, const uint8_t* pcm, size_t len) override;
@@ -46,7 +58,17 @@ public:
     void onEnd() override;
 
 private:
-    bool prepare();
+    struct Slot {
+        int64_t ts = 0;
+        int rate = 0;
+        uint32_t epoch = 0;
+        bool afterGap = true;  // the chunk before this one was not queued (nobody wanted frames, or it was dropped): the history starts here
+        std::vector<uint8_t> data;
+    };
+    bool prepare(int rate);
+    /// The analysis and the frames of one chunk (the worker, or onChunk when inline). @return false if there is no memory for the analysis
+    bool analyse(int64_t timestampMicros, int rate, const uint8_t* pcm, size_t len, const std::vector<sp::VizFeed*>& feeds);
+    void clearQueue();  // under the lock
 
     FeedLock& lock_;
     VizMemory& memory_;
@@ -60,8 +82,18 @@ private:
     bool hasLast_ = false;
     int64_t expected_ = 0;
     std::atomic<bool> playing_{false};
-    uint32_t analysed_ = 0;
+    std::atomic<uint32_t> analysed_{0};
     std::vector<int16_t> samples_;
+    // queued mode (guarded by the lock, except what is said to belong to the worker)
+    bool queued_ = false;
+    std::vector<Slot> slots_;
+    size_t head_ = 0, count_ = 0;
+    uint32_t epoch_ = 0;
+    bool gap_ = true;
+    std::atomic<uint32_t> dropped_{0};
+    std::vector<uint8_t> work_;               // worker: the chunk that is analysed
+    std::vector<sp::VizFeed*> workFeeds_;     // worker: the connections of that moment
+    uint32_t seenEpoch_ = 0;                  // worker
 };
 
 }  // namespace mr

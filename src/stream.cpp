@@ -52,7 +52,7 @@ const size_t kRingBytesNoPsram = 64 * 1024;      // 0.4 s, in the heap
 
 void task(void*) {
     uint32_t seenStalls = 0;
-    uint32_t lowestFree = 0xFFFFFFFF;
+    uint32_t lowestFree = 0xFFFFFFFF, seenDropped = 0;
     uint64_t busyUs = 0, longestUs = 0, windowStart = esp_timer_get_time();
     for (;;) {
         uint32_t stalls;
@@ -72,6 +72,11 @@ void task(void*) {
             if (share >= 30 || longestUs > 100000) event_log::add("stream task: busy %u%% of the time, longest step %u ms", share, (unsigned)(longestUs / 1000));
             busyUs = longestUs = 0;
             windowStart = now;
+            uint32_t dropped = gViz->dropped();
+            if (dropped != seenDropped) {  // the analysis for the displays could not keep up: the displays get fewer frames, the audio is not touched
+                event_log::add("viz: the analysis is behind, %u chunks dropped (%u in all)", (unsigned)(dropped - seenDropped), (unsigned)dropped);
+                seenDropped = dropped;
+            }
         }
         if (stalls != seenStalls) {  // the source did not deliver in time: the players are cleared and the stream starts again
             seenStalls = stalls;
@@ -84,6 +89,21 @@ void task(void*) {
             if (stackFree < 2048) event_log::add("stream task: stack never used %u bytes", (unsigned)stackFree);
         }
         vTaskDelay(pdMS_TO_TICKS(5));
+    }
+}
+
+// The analysis for the displays on a task of its own, with a priority below the input (3), the links (4) and the stream (5): when the device is busy the displays get fewer frames,
+// the audio is not delayed. (The loop task of the web page has priority 1 too: they share the time.)
+void vizTask(void*) {
+    uint32_t lowestFree = 0xFFFFFFFF;
+    for (;;) {
+        bool worked = gViz->pump();
+        uint32_t stackFree = uxTaskGetStackHighWaterMark(nullptr);
+        if (stackFree + 256 <= lowestFree) {
+            lowestFree = stackFree;
+            if (stackFree < 2048) event_log::add("viz task: stack never used %u bytes", (unsigned)stackFree);
+        }
+        vTaskDelay(worked ? 1 : 5);
     }
 }
 
@@ -109,8 +129,10 @@ void begin() {
     config.sendAheadMicros = config.leadMicros;
     gEngine = new mr::StreamEngine(*gRing, config);
     gViz = new mr::VizTap(*new VizMutex(), *new VizMemory());
+    gViz->enableQueue(6);  // chunks of 20 ms; the worker analyses them
     gEngine->addMember(gViz);
     event_log::add("audio buffer: %u KB", (unsigned)(bytes / 1024));
+    xTaskCreate(vizTask, "viz", 6144, nullptr, 1, nullptr);
     xTaskCreate(task, "stream", 6144, nullptr, 5, nullptr);  // 4096 was the size before the start of the speaker (DAC over I2C) ran in this task
 }
 

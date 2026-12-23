@@ -323,3 +323,191 @@ TEST(viztap_with_no_memory_the_memory_is_not_asked_for_again_at_every_chunk) {
     for (int i = 0; i < 5; i++) tap.onChunk(1000000 + i * 20000, c.data(), c.size());
     CHECK_EQ(mem.asked, 1);
 }
+
+// ---- the analysis on a task of its own (asynchronous mode): the stream task only copies the chunk, a worker of a low priority analyses it
+
+namespace {
+/// Says whether the lock of the tap was held when the analysis asked for its memory (the first thing the analysis of a stream does).
+struct HeldMemory : HeapMemory {
+    NoLock* lock = nullptr;
+    int heldAtGet = -1;
+    void* get(size_t bytes) override {
+        heldAtGet = lock->held;
+        return HeapMemory::get(bytes);
+    }
+};
+}  // namespace
+
+TEST(viztap_async_the_chunks_wait_in_a_queue_and_pump_makes_the_same_frames_as_the_inline_analysis) {
+    NoLock lockA, lockB;
+    HeapMemory memA, memB;
+    mr::VizTap inlineTap(lockA, memA), queued(lockB, memB);
+    queued.enableQueue(6);
+    sp::VizFeed fa, fb;
+    inlineTap.add(&fa);
+    queued.add(&fb);
+    Out oa, ob;
+    inlineTap.onStart(k48);
+    queued.onStart(k48);
+    fa.pump(oa, true);
+    fb.pump(ob, true);
+    long s = 0;
+    for (int i = 0; i < 5; i++) {
+        std::vector<uint8_t> c = chunk(48000, s);
+        inlineTap.onChunk(1000000 + i * 20000, c.data(), c.size());
+        queued.onChunk(1000000 + i * 20000, c.data(), c.size());
+    }
+    CHECK_EQ(queued.analysed(), (uint32_t)0);  // nothing is analysed by onChunk
+    CHECK_EQ(ob.frames, 0);
+    int n = 0;
+    while (queued.pump()) n++;
+    CHECK_EQ(n, 5);
+    CHECK_EQ(queued.analysed(), inlineTap.analysed());
+    fa.pump(oa, true);  // the frames go out when the connection pumps
+    fb.pump(ob, true);
+    CHECK(oa.frames > 0);
+    CHECK_EQ(ob.frames, oa.frames);
+    CHECK_EQ(ob.lastLoud, oa.lastLoud);
+    CHECK(!queued.pump());  // empty
+}
+
+TEST(viztap_async_the_analysis_is_made_without_the_lock_of_the_tap_inline_it_is_made_under_it) {
+    // the stream task (a high priority) takes the lock for every chunk: the worker must not hold it while it analyses
+    for (bool queued : {false, true}) {
+        NoLock lock;
+        HeldMemory mem;
+        mem.lock = &lock;
+        mr::VizTap tap(lock, mem);
+        if (queued) tap.enableQueue(4);
+        sp::VizFeed feed;
+        tap.add(&feed);
+        Out out;
+        tap.onStart(k48);
+        feed.pump(out, true);
+        long s = 0;
+        std::vector<uint8_t> c = chunk(48000, s);
+        tap.onChunk(1000000, c.data(), c.size());
+        if (queued) CHECK(tap.pump());
+        CHECK_EQ(tap.analysed(), (uint32_t)1);
+        CHECK_EQ(mem.heldAtGet, queued ? 0 : 1);
+        CHECK_EQ(lock.held, 0);
+    }
+}
+
+TEST(viztap_async_a_full_queue_drops_the_oldest_chunks_and_the_history_starts_again_without_a_clear) {
+    NoLock lock;
+    HeapMemory mem;
+    mr::VizTap tap(lock, mem);
+    tap.enableQueue(2);
+    sp::VizFeed feed;
+    tap.add(&feed);
+    Out out;
+    tap.onStart(k48);
+    feed.pump(out, true);
+    long s = 0;
+    std::vector<uint8_t> first = chunk(48000, s);
+    tap.onChunk(1000000, first.data(), first.size());
+    CHECK(tap.pump());  // the worker has heard the audio so far: a hole that follows would look like a jump
+    for (int i = 1; i < 6; i++) {
+        std::vector<uint8_t> c = chunk(48000, s);
+        tap.onChunk(1000000 + i * 20000, c.data(), c.size());
+    }
+    CHECK_EQ(tap.dropped(), (uint32_t)3);
+    int n = 0;
+    while (tap.pump()) n++;
+    CHECK_EQ(n, 2);  // the newest two
+    feed.pump(out, true);
+    CHECK_EQ(out.clears, 0);  // a gap that was made by the tap is not a jump of the audio
+    // and the audio that follows goes on
+    std::vector<uint8_t> c = chunk(48000, s);
+    tap.onChunk(1120000, c.data(), c.size());
+    CHECK(tap.pump());
+    feed.pump(out, true);
+    CHECK_EQ(out.clears, 0);
+}
+
+TEST(viztap_async_nothing_is_queued_while_no_connection_wants_frames) {
+    NoLock lock;
+    HeapMemory mem;
+    mr::VizTap tap(lock, mem);
+    tap.enableQueue(4);
+    sp::VizFeed feed;
+    tap.add(&feed);
+    tap.onStart(k48);
+    long s = 0;
+    std::vector<uint8_t> c = chunk(48000, s);
+    for (int i = 0; i < 3; i++) tap.onChunk(1000000 + i * 20000, c.data(), c.size());
+    CHECK(!tap.pump());
+    CHECK_EQ(tap.dropped(), (uint32_t)0);
+    CHECK_EQ(mem.asked, 0);
+}
+
+TEST(viztap_async_a_clear_or_the_end_of_the_stream_empties_the_queue) {
+    NoLock lock;
+    HeapMemory mem;
+    mr::VizTap tap(lock, mem);
+    tap.enableQueue(4);
+    sp::VizFeed feed;
+    tap.add(&feed);
+    Out out;
+    tap.onStart(k48);
+    feed.pump(out, true);
+    long s = 0;
+    std::vector<uint8_t> c = chunk(48000, s);
+    for (int i = 0; i < 3; i++) tap.onChunk(1000000 + i * 20000, c.data(), c.size());
+    tap.onClear();
+    CHECK(!tap.pump());
+    for (int i = 0; i < 3; i++) tap.onChunk(2000000 + i * 20000, c.data(), c.size());
+    tap.onEnd();
+    CHECK(!tap.pump());
+    CHECK_EQ(tap.analysed(), (uint32_t)0);
+}
+
+TEST(viztap_async_a_chunk_that_does_not_follow_the_one_before_is_a_jump_as_it_is_inline) {
+    NoLock lock;
+    HeapMemory mem;
+    mr::VizTap tap(lock, mem);
+    tap.enableQueue(8);
+    sp::VizFeed feed;
+    tap.add(&feed);
+    Out out;
+    tap.onStart(k48);
+    feed.pump(out, true);
+    long s = 0;
+    for (int i = 0; i < 3; i++) {
+        std::vector<uint8_t> c = chunk(48000, s);
+        tap.onChunk(1000000 + i * 20000, c.data(), c.size());
+    }
+    while (tap.pump()) {}
+    feed.pump(out, true);
+    CHECK_EQ(out.clears, 0);
+    std::vector<uint8_t> c = chunk(48000, s);
+    tap.onChunk(9000000, c.data(), c.size());  // a seek
+    CHECK(tap.pump());
+    feed.pump(out, true);  // the clear goes out when the connection pumps
+    CHECK_EQ(out.clears, 1);
+}
+
+TEST(viztap_async_a_stream_at_another_rate_is_analysed_at_that_rate_and_old_chunks_are_not_mixed_in) {
+    NoLock lock;
+    HeapMemory mem;
+    mr::VizTap tap(lock, mem);
+    tap.enableQueue(8);
+    sp::VizFeed feed;
+    tap.add(&feed);
+    Out out;
+    tap.onStart(k48);
+    feed.pump(out, true);
+    long s = 0;
+    std::vector<uint8_t> c = chunk(48000, s);
+    tap.onChunk(1000000, c.data(), c.size());  // queued, not yet analysed
+    tap.onEnd();
+    tap.onStart(sp::PcmFormat{44100, 2, 16});
+    long s2 = 0;
+    std::vector<uint8_t> c2 = chunk(44100, s2);
+    tap.onChunk(5000000, c2.data(), c2.size());
+    int n = 0;
+    while (tap.pump()) n++;
+    CHECK_EQ(n, 1);  // the chunk of the old stream is gone
+    CHECK_EQ(tap.analysed(), (uint32_t)1);
+}
