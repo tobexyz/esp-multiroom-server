@@ -22,13 +22,16 @@ public:
     void randomBytes(uint8_t* out, size_t len) override { esp_fill_random(out, len); }
 
     void frame(uint8_t opcode, const uint8_t* data, size_t len) {
+        // one buffer for all the frames of this connection (more than 4096 bytes: the PSRAM; a new vector of 4 KB for each chunk took the internal memory, and the socket held it while it was busy)
+        if (frame_.capacity() < 4100) frame_.reserve(4100);
         if (masked_) {
             uint8_t mask[4];
             esp_fill_random(mask, 4);
-            write(sp::wsFrameMasked(opcode, data, len, mask));
+            sp::wsFrameMaskedInto(frame_, opcode, data, len, mask);
         } else {
-            write(sp::wsFrame(opcode, data, len));
+            sp::wsFrameInto(frame_, opcode, data, len);
         }
+        write(frame_);
     }
     void writeRaw(const std::string& text) { write(std::vector<uint8_t>(text.begin(), text.end())); }
     bool failed() const { return failed_; }
@@ -59,6 +62,7 @@ private:
     bool masked_;
     bool failed_;
     uint64_t writeUs_ = 0;
+    std::vector<uint8_t> frame_;
 };
 
 /// Reads an HTTP head (a request or a response) up to the blank line. @return false on a timeout, a closed socket or too long a head; {@code rest} holds the bytes after it

@@ -180,3 +180,12 @@ With the fast tag the link line of one speaker reads `link 78% (copy 1, flac 56,
 encoder takes more than half of the time of the link. The core has a cheaper encoder (pinned now, commit in `platformio.ini`): about half the instructions on the computer (385 000 instead of 740 000 for a
 chunk of 20 ms), the sizes stay within 3 % of the old search (a test). Still one encoder for each player: two players with FLAC need the work twice. If that is too much, the switch *FLAC to the players* on
 the Stream tab turns it off (PCM costs the link about a fifth).
+
+## Round 16: the crash with two players (speaker and phone)
+
+`alloc failed: 92 bytes, caps 0x804 (internal), by heap_caps_malloc (468 failed so far)` and then `reset: CRASH`: the internal memory ran out for some seconds (the same as the 176, 392 and 432 bytes
+"lowest since start" before), with the speaker (FLAC) and the phone (PCM) playing; both `link` lines said `write 40..60 %`, the socket was busy for half of the time. Each chunk went through four
+new buffers of about 3.9 KB (the body, the plain text, the cipher text, the frame), all alive while the socket was busy: about 16 KB of the internal memory for each link, and an allocation
+of less than 4096 bytes is never taken from the PSRAM. Now each link keeps its buffers (the session: plain and cipher, the socket hooks: the frame; each reserved at 4100 bytes, so that they are in the
+PSRAM) and the body is built in place: no new buffer for a chunk, and fewer copies. The log has a line `heap: the lowest free internal memory so far is N bytes` when it falls below 16 KB, so that the
+lines before it say what happened.
