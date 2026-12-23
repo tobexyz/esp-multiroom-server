@@ -22,7 +22,6 @@ namespace {
 
 WiFiServer gServer(kPort);
 std::atomic<int> gConnected{0};
-const int kMaxControllers = 2;
 
 struct Listener : clients::Listener {
     explicit Listener(const std::string& groupId) : clients::Listener("controller"), groupId_(groupId) {}
@@ -126,19 +125,15 @@ void serve(WiFiClient* heapClient) {
     }
     std::string why = session.closed() ? session.closeReason() : "closed";
     session.onDisconnected();
-    // the stack that this task never used (every connection is a task of its own: a stack of 16 KB is made and freed again each time, which cuts the internal memory into pieces)
+    // the stack that the task of the controllers never used
     event_log::add("controller ended (%s); blk %uK stk %uK", why.c_str(), (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024),
                    (unsigned)(uxTaskGetStackHighWaterMark(nullptr) / 1024));
     client.stop();
 }
 
-void connection(void* arg) {
-    gConnected++;
-    serve(static_cast<WiFiClient*>(arg));
-    gConnected--;
-    vTaskDelete(nullptr);
-}
-
+// One task serves the controllers, one at a time (a second one waits in the queue of the socket until the first has gone). It used to make a task of 12 KB for every connection and free it
+// again: the phone connects again every few minutes, and each time the stack was taken from the internal memory when it was low and cut it into pieces (the lowest points of 280 and 468 bytes
+// came with the connection of the phone). Now the stack is made once, at the start, when the memory is whole.
 void acceptTask(void*) {
     gServer.begin();
     gServer.setNoDelay(true);
@@ -148,15 +143,13 @@ void acceptTask(void*) {
             delay(20);
             continue;
         }
-        if (!state::settings().controller || gConnected >= kMaxControllers) {
+        if (!state::settings().controller) {
             client.stop();
             continue;
         }
-        WiFiClient* copy = new WiFiClient(client);
-        if (xTaskCreate(connection, "controller", 12288, copy, 3, nullptr) != pdPASS) {
-            delete copy;
-            client.stop();
-        }
+        gConnected++;
+        serve(new WiFiClient(client));  // serve() takes the client and deletes this copy
+        gConnected--;
     }
 }
 
@@ -166,7 +159,7 @@ void start() {
     static bool started = false;
     if (started) return;
     started = true;
-    xTaskCreate(acceptTask, "ctl-accept", 4096, nullptr, 3, nullptr);
+    xTaskCreate(acceptTask, "controller", 12288, nullptr, 3, nullptr);
 }
 
 int connected() { return gConnected; }

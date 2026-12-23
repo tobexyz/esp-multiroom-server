@@ -17,7 +17,7 @@ endif()
 
 set(ESP_SENDSPIN_CORE_DIR "" CACHE PATH "A checkout of esp-sendspin-core")
 # the commit with the FLAC encoder and the visualizer role (branch feat/visualizer-server of the core, until the owner tags it); keep it the one platformio.ini has
-set(ESP_SENDSPIN_CORE_TAG "41694c68c0ae6bbb9f269702571e259312b12249" CACHE STRING "The commit, branch or tag fetched when there is no checkout")
+set(ESP_SENDSPIN_CORE_TAG "5736dc84b8ee64252b1c5e5bcaef03d8cf1b8793" CACHE STRING "The commit, branch or tag fetched when there is no checkout")
 if(NOT ESP_SENDSPIN_CORE_DIR AND EXISTS ${CMAKE_SOURCE_DIR}/../esp-sendspin-core/src/json.h)
   set(ESP_SENDSPIN_CORE_DIR ${CMAKE_SOURCE_DIR}/../esp-sendspin-core)
 endif()

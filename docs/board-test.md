@@ -189,3 +189,12 @@ new buffers of about 3.9 KB (the body, the plain text, the cipher text, the fram
 of less than 4096 bytes is never taken from the PSRAM. Now each link keeps its buffers (the session: plain and cipher, the socket hooks: the frame; each reserved at 4100 bytes, so that they are in the
 PSRAM) and the body is built in place: no new buffer for a chunk, and fewer copies. The log has a line `heap: the lowest free internal memory so far is N bytes` when it falls below 16 KB, so that the
 lines before it say what happened.
+
+## Round 17: speaker, display and phone: the crash comes with the connection of the phone
+
+Three players at once (speaker with FLAC, music visualizer, the phone), the stream running: the log has `heap: the lowest free internal memory so far is 1896, 468, 280 bytes` each time the phone's
+controller connects (about every 2 minutes: `controller ended (no traffic)` and `controller from ...`), free memory 41 KB with a largest block of 7 KB, then `alloc failed: 92 bytes (184 failed so far)`
+and `reset: CRASH`. Three things changed: (1) the controllers are served by one task made at the start (it made a task with a stack of 12 KB for each connection and freed it: the memory was cut into
+pieces, a block of 12 KB was hard to find; now one controller at a time, the next waits), (2) the work buffers of the FLAC encoder are in the PSRAM (11.5 KB less for each player with FLAC), (3) a line
+`stacks never used (bytes): loopTask N stream N ...` at 100 s and every 10 minutes after: what no task uses can be taken from the stacks next. The stream start takes about 50 KB of the internal memory
+(93 KB free before, 41 KB after the start in this log): the next step is to find out where, with `heap` numbers in the start lines.

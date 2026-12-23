@@ -140,6 +140,26 @@ void loop() {
         event_log::add("heap: the lowest free internal memory so far is %u bytes (now %uK, largest block %uK)", (unsigned)lowest, (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
                        (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024));
     }
+    // the stack that each long-lived task has never used, once after the start and then every 10 minutes: what is not used can be taken away from the scarce internal memory
+    static uint32_t nextStackReport = 100000;
+    if (millis() > nextStackReport) {
+        nextStackReport = millis() + 600000;
+        static const char* const kTasks[] = {"loopTask", "stream", "viz", "players", "dlna", "controller", "input", "link", "audio", "cpuprof0"};
+        char line[112];
+        int n = snprintf(line, sizeof(line), "stacks never used (bytes):");
+        for (const char* name : kTasks) {
+            TaskHandle_t t = xTaskGetHandle(name);
+            if (t == nullptr) continue;
+            char part[28];
+            int w = snprintf(part, sizeof(part), " %s %u", name, (unsigned)uxTaskGetStackHighWaterMark(t));
+            if (n + w >= (int)sizeof(line) - 1) {
+                event_log::add("%s", line);
+                n = snprintf(line, sizeof(line), "stacks:");
+            }
+            n += snprintf(line + n, sizeof(line) - (size_t)n, "%s", part);
+        }
+        event_log::add("%s", line);
+    }
     wifi_manager::loop();
     web_server::loop();
     audio_out::loop();  // a change of the volume, the mute or the output (web page, controller, group volume) reaches the DAC here
