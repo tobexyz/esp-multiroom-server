@@ -115,7 +115,7 @@ void task(void*) {
 void begin() {
     if (gMutex != nullptr) return;
     gMutex = xSemaphoreCreateMutex();
-    xTaskCreate(task, "players", 6144, nullptr, 2, nullptr);
+    xTaskCreate(task, "players", 4608, nullptr, 2, nullptr);
 }
 
 void rescan() { gRescan = true; }

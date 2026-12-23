@@ -159,7 +159,7 @@ void start() {
     static bool started = false;
     if (started) return;
     started = true;
-    xTaskCreate(acceptTask, "controller", 12288, nullptr, 3, nullptr);
+    xTaskCreate(acceptTask, "controller", 9216, nullptr, 3, nullptr);
 }
 
 int connected() { return gConnected; }

@@ -132,8 +132,8 @@ void begin() {
     gViz->enableQueue(6);  // chunks of 20 ms; the worker analyses them
     gEngine->addMember(gViz);
     event_log::add("audio buffer: %u KB", (unsigned)(bytes / 1024));
-    xTaskCreate(vizTask, "viz", 6144, nullptr, 1, nullptr);
-    xTaskCreate(task, "stream", 6144, nullptr, 5, nullptr);  // 4096 was the size before the start of the speaker (DAC over I2C) ran in this task
+    xTaskCreate(vizTask, "viz", 3584, nullptr, 1, nullptr);
+    xTaskCreate(task, "stream", 4608, nullptr, 5, nullptr);  // 4096 was the size before the start of the speaker (DAC over I2C) ran in this task
 }
 
 mr::ByteRing& ring() { return *gRing; }

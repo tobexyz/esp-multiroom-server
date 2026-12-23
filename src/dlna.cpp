@@ -362,7 +362,7 @@ void begin() {
         server.on((base + "/event").c_str(), HTTP_SUBSCRIBE, [info] { handleSubscribe(*info); });
         server.on((base + "/event").c_str(), HTTP_UNSUBSCRIBE, handleUnsubscribe);
     }
-    xTaskCreate(task, "dlna", 8192, nullptr, 2, nullptr);
+    xTaskCreate(task, "dlna", 5632, nullptr, 2, nullptr);
 }
 
 Status status() {

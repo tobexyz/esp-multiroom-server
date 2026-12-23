@@ -151,7 +151,8 @@ Outcome playOnce(const mr::Url& url, uint32_t generation, std::string& redirectT
             gStatus.format = text;
             gStatus.station = pipeline.stationName();
             // the stack of the task that decodes (the input task, the AAC task for AAC) that was never touched until now: the first frame is decoded
-            event_log::add("input: %s; stack never used %u KB", text, (unsigned)(uxTaskGetStackHighWaterMark(nullptr) / 1024));
+            event_log::add("input: %s; stack never used %u KB; heap %uK blk %uK", text, (unsigned)(uxTaskGetStackHighWaterMark(nullptr) / 1024),
+                           (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024), (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024));
         }
         gRate = pipeline.format().sampleRate;
         while (n > 0 && stillWanted(generation) && !gPaused) {

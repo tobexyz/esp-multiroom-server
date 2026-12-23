@@ -207,3 +207,13 @@ about 15 % of each core and 20 KB of the internal memory. The analysis (callgrin
 the samples and over the window the position in the ring was found with a 64 bit modulo for each sample: on the chip that is a call of a library function (about 100 to 200 cycles), 960 times for a
 chunk and 2048 times for a window, perhaps 3 ms of each frame. Now one division for a chunk and one for a window (tests: the values do not depend on how the audio is cut into chunks; a young stream is
 analysed like a stream with silent frames before it). The display's own *Updates per second* (10 to 50 on its page) halves the work at 25.
+
+## Round 19: 23 minutes with the display, then the server hangs
+
+With c3ee76e (speaker with FLAC, phone and display): the log of the run before shows, at 1412 s, `web loop: waited up to 54927 ms for the CPU`, `alloc failed: 1626 bytes, caps 0x80c, by heap_caps_malloc (177 failed
+so far)` (1626 bytes with the DMA flag is a buffer of the Wi-Fi driver), the input reconnecting, all the players dropped and `wifi: disconnected`, then `restart by the program` (the restart of the web
+page: the operator restarted it). So after 23 minutes the internal memory ran out for good, the Wi-Fi could not get its buffers and the server stood still. In the new run the first minutes look the same
+as before: 17 KB free and a block of 7 KB right after the start of the stream, lowest 380 to 1500 bytes. The numbers of the unused stacks (bytes): loopTask 3144, stream 4068, viz 4628, players 3932, dlna 5268,
+controller 5900, input 3452, link 3248, audio 1744. So these stacks are smaller now: stream 4608, viz 3584, players 4608, dlna 5632, controller 9216 (11 KB in all, each keeps more than 2 KB). The `input:`
+line has the heap numbers, to see how much of the 50 KB that the start of a stream takes is the input (the other candidates: the three links, the display, the DAC of the board).
+What costs memory that the operator can switch off: the display (*Visualizer for displays*: a link task of 10 KB, a session, a connection: about 20 KB), the DAC of the board (*Local output*).
