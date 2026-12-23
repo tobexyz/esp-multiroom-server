@@ -5,7 +5,7 @@
 
 namespace mr {
 
-void MR_ISR_CODE CpuProfile::sample(const void* id, const char* name) {
+void CpuProfile::sample(const void* id, const char* name) {
     int n = used_;
     for (int i = 0; i < n; i++) {
         if (slots_[i].id == id) {

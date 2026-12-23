@@ -151,6 +151,7 @@ gaps were counted as work. The hook now answers false (the idle task spins, ever
 `cpu: core 1 83%: audio 40%, loopTask 20%, IDLE1 17%, ...`. The names come from a sample of the running task at every tick (tested in `test_cpu_profile.cpp`). Please send those lines while one
 player and then two players play: they say which task takes the time, and whether the stuck speaker (the server's input buffer went empty, so the players had to start again) is a CPU shortage.
 
-The build `302be8f` did not start on the board (nothing on the screen after flashing). Probable cause: the tick hook that samples the running task is called by the tick interrupt, which also runs while the flash is
-written (NVS, Wi-Fi calibration at the start) with the cache off, and the hook was in flash. The hook and the sampling are now in IRAM (`IRAM_ATTR`, no libc call inside). If the board still does not start, the
-serial output of the first seconds (reset reason, backtrace) is what is needed; the firmware of commit `5ef2df1` is the last one that started.
+The build `302be8f` did not start on the board: it panicked at once with "Cache disabled but cached memory region accessed" (serial output of the first seconds, in the tick interrupt of core 1). The cause
+was the hook that the tick interrupt called to note the running task: the tick interrupt also runs while the flash is written, and the hook was in flash. Putting it in IRAM (`40fd0ac`) was a guess that the
+serial output could not confirm, so the interrupt hook is gone: two small tasks now note, every 1 to 3 ms, which task runs on the other core (`cpuprof0`, `cpuprof1`). Nothing of this runs in an interrupt.
+If the board still does not start, the serial output (`pio device monitor`) with the `Backtrace:` line is what is needed; the firmware of commit `5ef2df1` is the last one that is known to start.
