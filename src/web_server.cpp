@@ -76,7 +76,7 @@ void handleStatus() {
         p.set("address", sp::Json::string(board::current().name()));
         p.set("found", sp::Json::boolean(audio_out::ready()));
         p.set("selected", sp::Json::boolean(s.localOutput));
-        p.set("state", sp::Json::string(!audio_out::ready() ? "the DAC is not ready" : ls0.playing ? "in sync" : "ready"));
+        p.set("state", sp::Json::string(s.localOutput && !local_output::startedAtBoot() ? "restart needed" : !audio_out::ready() ? "the DAC is not ready" : ls0.playing ? "in sync" : "ready"));
         p.set("local", sp::Json::boolean(true));
         list.push(p);
     }

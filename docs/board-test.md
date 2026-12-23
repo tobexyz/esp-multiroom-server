@@ -217,3 +217,8 @@ as before: 17 KB free and a block of 7 KB right after the start of the stream, l
 controller 5900, input 3452, link 3248, audio 1744. So these stacks are smaller now: stream 4608, viz 3584, players 4608, dlna 5632, controller 9216 (11 KB in all, each keeps more than 2 KB). The `input:`
 line has the heap numbers, to see how much of the 50 KB that the start of a stream takes is the input (the other candidates: the three links, the display, the DAC of the board).
 What costs memory that the operator can switch off: the display (*Visualizer for displays*: a link task of 10 KB, a session, a connection: about 20 KB), the DAC of the board (*Local output*).
+
+## Round 20: the speaker of the board can be left out at the start
+
+*Local output* switched off in the settings: the output is not set up at the start any more (no I2S channel with its 6 buffers, no audio task, no DAC setup: about 10 KB of the internal memory, my
+estimate), the log says `local output: switched off, not set up`. Switched on again later, it needs a restart: the group page says `restart needed`. Switched on at the start, nothing changes.

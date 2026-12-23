@@ -7,6 +7,7 @@
 #include "group_volume.h"
 #include "input_task.h"
 #include "local_output.h"
+#include "local_output_state.h"
 #include "now_playing.h"
 #include "players.h"
 #include "state.h"
@@ -43,14 +44,9 @@ std::vector<mr::GroupPlayerView> playerViews() {
         local.name = settings.deviceName + " (this device)";
         local.address = WiFi.localIP().toString().c_str();
         local.selected = settings.localOutput;
-        if (!settings.localOutput) {
-            local.state = "not in the group";
-        } else if (local_output::enabled()) {
-            local.state = stream::running() ? "streaming" : "ready";
-        } else {
-            local.state = "error";
-            local.error = "the DAC is not ready";
-        }
+        mr::LocalOutputView view = mr::localOutputView(settings.localOutput, local_output::startedAtBoot(), local_output::enabled(), stream::running());
+        local.state = view.state;
+        local.error = view.error;
         views.push_back(local);
     }
     for (const players::Entry& e : players::list()) {

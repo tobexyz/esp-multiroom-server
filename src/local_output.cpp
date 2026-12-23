@@ -1,5 +1,7 @@
 #include "local_output.h"
 
+#include "local_output_state.h"
+
 #include "audio_out.h"
 #include "event_log.h"
 #include "speaker_sink.h"
@@ -12,6 +14,7 @@ namespace local_output {
 namespace {
 
 SpeakerSink* gSink = nullptr;
+bool gStartedAtBoot = false;
 
 class Member : public mr::ChunkMember {
 public:
@@ -36,7 +39,16 @@ Member gMember;
 
 }  // namespace
 
+bool startedAtBoot() { return gStartedAtBoot; }
+
 void begin() {
+    // switched off in the settings: nothing is set up (the I2S channel with its buffers, the task of the audio and the DAC take about 10 KB of the internal memory); switched on later, it
+    // needs a restart, and the page says so
+    if (!mr::localOutputStartsAtBoot(state::settings().localOutput)) {
+        event_log::add("local output: switched off, not set up (switch it on and restart to use it)");
+        return;
+    }
+    gStartedAtBoot = true;
     audio_out::begin();
     gSink = new SpeakerSink();
     if (!gSink->ok()) {

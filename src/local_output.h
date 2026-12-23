@@ -9,6 +9,8 @@ namespace local_output {
 
 /// Starts the audio output (I2S and the DAC) and joins the group. Call after state::init() and stream::begin().
 void begin();
+/// True if the output was set up at the start (it is left out when it is switched off then: it takes about 10 KB of the internal memory).
+bool startedAtBoot();
 /// The settings changed (the delay behind the DAC).
 void applySettings();
 /// The speaker takes part: switched on in the settings and the DAC is up.
