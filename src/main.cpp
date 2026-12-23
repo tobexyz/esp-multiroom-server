@@ -5,6 +5,7 @@
 #include <esp_timer.h>
 
 #include "audio_out.h"
+#include "cpu_load.h"
 #include "controller_server.h"
 #include "board.h"
 #include "clients.h"
@@ -100,6 +101,7 @@ void setup() {
     Serial.println("esp-multiroom-server " FW_VERSION " on " + String(board::current().name()));
     configureKit();  // first: the store needs its namespace
     event_log::begin();
+    cpu_load::begin();
     // the Wi-Fi of this device: when it drops or moves, the players and the source of the stream stall at the same moment (the reason numbers are those of esp_wifi_types.h: 2 auth
     // expire, 4 assoc expire, 8 assoc leave, 15 4-way handshake timeout, 200 beacon timeout, 201 no AP found, 202 auth fail, 205 connection fail)
     WiFi.onEvent([](arduino_event_id_t event, arduino_event_info_t info) {
@@ -129,6 +131,7 @@ void loop() {
         windowStart = now;
         longest = 0;
     }
+    cpu_load::update();
     wifi_manager::loop();
     web_server::loop();
     audio_out::loop();  // a change of the volume, the mute or the output (web page, controller, group volume) reaches the DAC here

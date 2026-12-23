@@ -4,6 +4,7 @@
 #include <esp_system.h>
 
 #include "clients.h"
+#include "cpu_load.h"
 #include "controller_server.h"
 #include "dlna.h"
 #include "event_log.h"
@@ -37,6 +38,8 @@ void handleStatus() {
     j.set("name", sp::Json::string(s.deviceName));
     j.set("uptime", sp::Json::integer(millis() / 1000));
     j.set("heap", sp::Json::integer(ESP.getFreeHeap()));
+    j.set("cpu0", sp::Json::integer(cpu_load::percent(0)));
+    j.set("cpu1", sp::Json::integer(cpu_load::percent(1)));
     j.set("heapMin", sp::Json::integer((int64_t)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL)));
     j.set("heapBlock", sp::Json::integer((int64_t)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL)));
     j.set("psram", sp::Json::integer(ESP.getFreePsram()));
