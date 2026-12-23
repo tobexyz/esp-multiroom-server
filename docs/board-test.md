@@ -173,3 +173,10 @@ of TweetNaCl), 289 multiplications for each 16 bytes, about 100 instructions for
 26 bits now (12 times fewer instructions for the tag; tested against the RFC vector and against the old code for every length and for messages of all bits set; the server pins the core commit `3acd473`).
 What is left per chunk, in instructions on the computer: the encryption (ChaCha, ~70 000), the tag (~30 000) and, with FLAC on, the encoder (~400 000: it tries four stereo codings with five predictors each).
 If the link is still above 60 % with FLAC on, the encoder gets cheaper next (the choice of the coding from a few samples, the work done once for each signal) or FLAC becomes off by default.
+
+## Round 15: the FLAC encoder is the largest part of the link now
+
+With the fast tag the link line of one speaker reads `link 78% (copy 1, flac 56, write 7, sign 9, rest 5) 120/s`: the speaker plays without a drop (queue steady at 1450 ms for 130 minutes), but the FLAC
+encoder takes more than half of the time of the link. The core has a cheaper encoder (pinned now, commit in `platformio.ini`): about half the instructions on the computer (385 000 instead of 740 000 for a
+chunk of 20 ms), the sizes stay within 3 % of the old search (a test). Still one encoder for each player: two players with FLAC need the work twice. If that is too much, the switch *FLAC to the players* on
+the Stream tab turns it off (PCM costs the link about a fifth).
