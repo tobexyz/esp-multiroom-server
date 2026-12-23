@@ -1,5 +1,5 @@
 // How busy the two cores are: the time that the idle task of each core ran is counted (a hook of the idle task), the rest is work. Read every few seconds; the Status tab shows it and the log
-// has it every 10 s while the load is high. A core that is above about 85 % has no time left for what comes next (the web page, the Wi-Fi, a player that joins).
+// has it every 10 s while the load is high, with the tasks that had most of the time (sampled at every tick). A core that is above about 85 % has no time left for what comes next (the web page, the Wi-Fi, a player that joins).
 #pragma once
 
 namespace cpu_load {

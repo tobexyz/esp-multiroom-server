@@ -143,3 +143,10 @@ Start with the server alone, then the speaker, then the visualizer: a problem is
 
 * FLAC of music: about 60 % of PCM bytes; of silence almost nothing. The encoder costs about 1.5 to 3 ms of a core per chunk of 20 ms and player; the analysis of the visualizer the same, at most.
 * Memory: about 12 KB of the internal heap for the encoder of each FLAC player (made once), about 50 KB of PSRAM for the analysis (only while a display streams).
+
+## The CPU readout was wrong, and the tasks that use the cores (round 12)
+
+The first CPU-load readout (79 % / 99 % with one player) cannot be trusted: the idle hook answered "true", which makes the idle task call it once per tick and sleep in between, so the one-millisecond
+gaps were counted as work. The hook now answers false (the idle task spins, every gap over 100 us is work), and the log line is now two lines while a core is above 70 %:
+`cpu: core 1 83%: audio 40%, loopTask 20%, IDLE1 17%, ...`. The names come from a sample of the running task at every tick (tested in `test_cpu_profile.cpp`). Please send those lines while one
+player and then two players play: they say which task takes the time, and whether the stuck speaker (the server's input buffer went empty, so the players had to start again) is a CPU shortage.
