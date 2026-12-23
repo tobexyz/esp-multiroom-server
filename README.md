@@ -42,7 +42,7 @@ web server, store, audio output: nothing of Sendspin) and [esp-sendspin-device](
   audio of the group: loudness (K-weighted, BS.1770), the dominant frequency (A-weighted), the spectrum in the bins that the display asked for (mel, log or linear), and the onsets
   (`peak`). The stream starts when the display has said what it wants, is available and the group plays, follows a change of its request in place, and ends when the group stops;
   the frames go out in the order of their times and never exceed the buffer that the display announced. The analysis (single precision, about 50 KB of PSRAM) runs only while a
-  display wants frames. `beat` is not made (there is no tempo tracker). A device with both roles gets the stream and the frames. The Status of a display on the Stream tab says
+  display wants frames, on a task of its own with a low priority (a busy device gives the displays fewer frames, the audio is not delayed; the log says `viz: the analysis is behind`). The switch *Visualizer for displays* (Stream tab) turns the whole thing off. `beat` is not made (there is no tempo tracker). A device with both roles gets the stream and the frames. The Status of a display on the Stream tab says
   *visualizer, N frames*.
 * **Volume and delay of each player** (*Stream* tab): the volume and mute of one player, and an output delay (0-5000 ms) that is stored per player and sent again after each connection; without a value
   the player keeps its own delay. The group volume of a controller moves all players by the algorithm of the specification.
