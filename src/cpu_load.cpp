@@ -62,8 +62,8 @@ void sampler(void* arg) {
 void begin() {
     esp_register_freertos_idle_hook_for_cpu(idle0, 0);
     esp_register_freertos_idle_hook_for_cpu(idle1, 1);
-    xTaskCreatePinnedToCore(sampler, "cpuprof0", 3072, (void*)0, 20, nullptr, 1);  // notes core 0 from core 1
-    xTaskCreatePinnedToCore(sampler, "cpuprof1", 3072, (void*)1, 20, nullptr, 0);  // notes core 1 from core 0
+    xTaskCreatePinnedToCore(sampler, "cpuprof0", 2048, (void*)0, 20, nullptr, 1);  // notes core 0 from core 1
+    xTaskCreatePinnedToCore(sampler, "cpuprof1", 2048, (void*)1, 20, nullptr, 0);  // notes core 1 from core 0
     gWindowStart = (uint64_t)esp_timer_get_time();
 }
 

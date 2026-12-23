@@ -132,6 +132,14 @@ void loop() {
         longest = 0;
     }
     cpu_load::update();
+    // the lowest free internal memory since the start: said when it falls below 24 KB and again each time it is a third lower, so that the lines before it in the log say what happened
+    static uint32_t lowLogged = 24 * 1024;
+    uint32_t lowest = (uint32_t)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL);
+    if (lowest < lowLogged - lowLogged / 3) {
+        lowLogged = lowest;
+        event_log::add("heap: the lowest free internal memory so far is %u bytes (now %uK, largest block %uK)", (unsigned)lowest, (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
+                       (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024));
+    }
     wifi_manager::loop();
     web_server::loop();
     audio_out::loop();  // a change of the volume, the mute or the output (web page, controller, group volume) reaches the DAC here
